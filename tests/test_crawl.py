@@ -828,3 +828,27 @@ def test_pictures_made_by_an_older_version_of_the_picture_step_are_made_again(tm
     assert code == 0 and len(pics.calls) == 3 and all(etag == "" for _, etag in pics.calls)
     new_state = json.loads((out2 / "v1" / "state.json").read_text(encoding="utf-8"))
     assert {v["iv"] for v in new_state["images"].values()} == {imgmod.IMAGE_VERSION}
+
+
+# --------------------------------------------------------------------------------------------
+# The check that runs before publishing
+# --------------------------------------------------------------------------------------------
+def test_verify_accepts_a_complete_result_and_rejects_a_product_without_description(tmp_path, monkeypatch):
+    import verify
+    fake = FakeSite()
+    code, out = run_with(fake, tmp_path)
+    # the fake shop's three products have brands for two of them only: allow it for this tiny catalogue
+    monkeypatch.setattr(verify, "MIN_BRAND_SHARE", 0.5)
+    assert verify.verify(str(out)) == []
+    path = out / "v1" / "products" / "2.json"
+    detail = json.loads(path.read_text(encoding="utf-8"))
+    detail["description"] = "  "
+    path.write_text(json.dumps(detail, ensure_ascii=False), encoding="utf-8")
+    assert verify.verify(str(out)) == ["product 2: no description"]
+    path.unlink()
+    assert "detail file missing" in verify.verify(str(out))[0]
+
+
+def test_verify_rejects_a_missing_catalogue(tmp_path):
+    import verify
+    assert "cannot be read" in verify.verify(str(tmp_path))[0]
