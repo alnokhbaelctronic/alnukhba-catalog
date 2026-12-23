@@ -33,9 +33,9 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from bs4 import BeautifulSoup
 
 try:  # run as a script (python crawler/crawl.py) or imported by the tests
-    from brands import canonical_brand, detect_brand
+    from brands import brand_aliases, canonical_brand, detect_brand
 except ImportError:  # pragma: no cover
-    from crawler.brands import canonical_brand, detect_brand
+    from crawler.brands import brand_aliases, canonical_brand, detect_brand
 
 USER_AGENT = "AlNukhbaCatalogBot/1.0 (read-only catalogue sync for the store's own mobile app)"
 
@@ -721,7 +721,19 @@ def build_outputs(
         {"id": cid, "name": cat_names[cid], "image_url": cat_image.get(cid), "count": n}
         for cid, n in sorted(cat_counts.items(), key=lambda kv: -kv[1])
     ]
-    catalog = {"built_at": now_iso(now), "source": "public-website", "products": products, "categories": categories}
+    brand_counts: Dict[str, int] = {}
+    for p in products:
+        if p["brand"]:
+            brand_counts[p["brand"]] = brand_counts.get(p["brand"], 0) + 1
+    # Brands with the other spellings a shopper types (Arabic <-> Latin), most products first.
+    brand_list = [
+        {"name": n, "count": c, "aliases": brand_aliases(n)}
+        for n, c in sorted(brand_counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    ]
+    catalog = {
+        "built_at": now_iso(now), "source": "public-website", "products": products,
+        "categories": categories, "brands": brand_list,
+    }
     return catalog, full
 
 

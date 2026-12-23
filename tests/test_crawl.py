@@ -747,3 +747,16 @@ def test_without_a_public_address_the_original_pictures_are_used_and_nothing_is_
         crawl.Http.get_image = original
     cat = json.loads((out / "v1" / "catalog.json").read_text(encoding="utf-8"))
     assert all("/web/image/product.template/" in p["image_url"] for p in cat["products"])
+
+
+def test_the_catalogue_lists_brands_with_counts_and_the_other_spellings_shoppers_type(tmp_path):
+    fake = FakeSite()
+    code, out = run_with(fake, tmp_path)
+    cat = json.loads((out / "v1" / "catalog.json").read_text(encoding="utf-8"))
+    names = {b["name"]: b for b in cat["brands"]}
+    assert names["Apple"]["count"] == 2 and names["JBL"]["count"] == 1
+    from brands import brand_aliases
+    assert "باورولوجي" in brand_aliases("Powerology") and "powerology" not in brand_aliases("Powerology")
+    assert brand_aliases("Unknown Brand") == []
+    counts = [b["count"] for b in cat["brands"]]
+    assert counts == sorted(counts, reverse=True)

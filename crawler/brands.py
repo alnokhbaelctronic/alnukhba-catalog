@@ -248,3 +248,15 @@ def canonical_brand(label: str) -> str:
     if not label:
         return ""
     return CANONICAL.get(_norm(label), label)
+
+
+_ALIASES_OF: Dict[str, List[str]] = {}
+for _display, _aliases in BRANDS:
+    _ALIASES_OF[_display] = list(_aliases)
+
+
+def brand_aliases(display: str) -> List[str]:
+    """Other spellings of a brand (Latin and Arabic) that a shopper may type; [] when none are known.
+    The display name itself is not repeated."""
+    base = display.lower()
+    return [a for a in _ALIASES_OF.get(display, []) if a.lower() != base]
