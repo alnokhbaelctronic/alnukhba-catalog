@@ -760,3 +760,71 @@ def test_the_catalogue_lists_brands_with_counts_and_the_other_spellings_shoppers
     assert brand_aliases("Unknown Brand") == []
     counts = [b["count"] for b in cat["brands"]]
     assert counts == sorted(counts, reverse=True)
+
+
+def test_the_websites_no_photo_placeholder_is_recognised_and_not_published_as_a_product_picture(tmp_path, monkeypatch):
+    monkeypatch.setattr(crawl, "PLACEHOLDER_MIN_COPIES", 2)
+    fake = FakeSite()
+    placeholder = jpeg((512, 512), (255, 255, 255), (150, 150, 360, 360), colour=(180, 180, 180))
+
+    class Pics(PictureServer):
+        def get_image(self, http, path, etag="", last_modified=""):
+            pid = crawl.trailing_id(path.split("/image_")[0])
+            if pid in (1, 2):  # no photo: the website sends the same file for both
+                self.calls.append((path, etag))
+                return 200, placeholder, {"etag": "p", "last_modified": ""}
+            return super().get_image(http, path, etag, last_modified)
+
+    code, out = run_with_pictures(fake, Pics(), tmp_path)
+    assert code == 0
+    cat = json.loads((out / "v1" / "catalog.json").read_text(encoding="utf-8"))
+    by_id = {p["id"]: p for p in cat["products"]}
+    assert by_id[1]["image_url"] == "" and by_id[2]["image_url"] == ""
+    assert by_id[3]["image_url"].endswith("/v1/img/3.webp")
+    assert not (out / "v1" / "img" / "1.webp").exists() and (out / "v1" / "img" / "3.webp").exists()
+    detail = json.loads((out / "v1" / "products" / "1.json").read_text(encoding="utf-8"))
+    assert detail["images"] == []
+    quality = json.loads((out / "v1" / "quality.json").read_text(encoding="utf-8"))
+    assert sorted(r["id"] for r in quality["images"]["problems"]["no_photo"]) == [1, 2]
+
+
+def test_pictures_that_merely_look_alike_on_a_few_products_are_not_taken_for_the_placeholder(tmp_path):
+    fake, pics = FakeSite(), PictureServer()  # all three products get the same file, as with colour variants
+    code, out = run_with_pictures(fake, pics, tmp_path)
+    cat = json.loads((out / "v1" / "catalog.json").read_text(encoding="utf-8"))
+    assert all(p["image_url"].endswith(".webp") for p in cat["products"])
+
+
+def test_the_square_picture_replaces_the_main_picture_of_the_gallery_but_not_the_extra_ones():
+    card = crawl.Card(id=7, name="منتج", href="/shop/x-7", price=10.0, old_price=None)
+    details = {7: {"stock": "available", "images": [
+        "https://s.test/web/image/product.product/7/image_1024/x",
+        "https://s.test/web/image/product.image/55/image_1024",
+    ], "description": "وصف", "v": crawl.PARSE_VERSION}}
+    catalog, full = crawl.build_outputs(
+        "https://s.test", [card], {7: (1, "قسم")}, {}, details, {7: 0.0}, False, 1.0e9,
+        clean_images={7: "https://p.test/v1/img/7.webp"},
+    )
+    assert full[7]["images"] == ["https://p.test/v1/img/7.webp", "https://s.test/web/image/product.image/55/image_1024"]
+
+
+def test_a_short_plain_text_is_not_reported_as_a_foreign_language():
+    assert crawl.guess_language("Ruijie Reyee Wi-Fi 6 AX3000 ceiling access point, RG-RAP2260.") == "en"
+    assert crawl.guess_language("Sada příslušenství Dobe trigger kit: představuje praktické příslušenství pro ovladač Sony PS5. Sada obsahuje 4 krytky palce") == "other"
+
+
+def test_pictures_made_by_an_older_version_of_the_picture_step_are_made_again(tmp_path):
+    fake, pics = FakeSite(), PictureServer()
+    code, out = run_with_pictures(fake, pics, tmp_path / "one")
+    state_path = out / "v1" / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    for item in state["images"].values():
+        item["iv"] = imgmod.IMAGE_VERSION - 1
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    pics.calls.clear()
+    code, out2 = run_with_pictures(
+        fake, pics, tmp_path / "two", prev=state_path, prev_images=str(out / "v1" / "img"), image_budget=0
+    )
+    assert code == 0 and len(pics.calls) == 3 and all(etag == "" for _, etag in pics.calls)
+    new_state = json.loads((out2 / "v1" / "state.json").read_text(encoding="utf-8"))
+    assert {v["iv"] for v in new_state["images"].values()} == {imgmod.IMAGE_VERSION}

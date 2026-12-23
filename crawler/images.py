@@ -20,9 +20,11 @@ from typing import Any, Dict, List, Tuple
 
 from PIL import Image, ImageChops, ImageOps
 
+IMAGE_VERSION = 2          # raise it when the way pictures are made changes: every picture is then made again
 OUTPUT_SIZE = 640          # pixels (square)
 MARGIN = 0.07              # of the square, on every side
-PLAIN_BORDER_SHARE = 0.92  # share of the border that must be one colour for the background to count as plain
+PLAIN_BORDER_SHARE = 0.70  # share of the border that must be one colour for the background to count as plain
+                           # (a cable or a box may touch the edge, so it is not 100%)
 PLAIN_TOLERANCE = 16       # how far a border pixel may differ from the background colour
 LIGHT_BACKGROUND = 185     # every colour channel of the background must be at least this bright
 CONTENT_THRESHOLD = 22     # how different from white a pixel must be to count as "the product"

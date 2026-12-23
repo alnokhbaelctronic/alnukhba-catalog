@@ -17,6 +17,7 @@ Availability follows exactly what the website shows: the page of a product that 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -326,6 +327,11 @@ def _image_key(path: str) -> str:
     return m.group(1) if m else base
 
 
+def _is_main_picture(path: str) -> bool:
+    """The product's own main picture (not one of the extra pictures the shop attaches to it)."""
+    return _image_key(path).startswith(("/web/image/product.template/", "/web/image/product.product/"))
+
+
 def parse_product(html: str, site: str) -> Dict[str, Any]:
     soup = BeautifulSoup(html, "lxml")
     detail: Dict[str, Any] = {"stock": None, "description": "", "images": [], "name": "", "sku": "", "v": PARSE_VERSION}
@@ -553,6 +559,8 @@ def guess_language(text: str) -> str:
     words = re.findall(r"[a-zA-Z']+", text.lower())
     if not words:
         return "other"
+    if len(words) < 12 and all(ord(ch) < 128 or ch in "–—’‘“”•⭐✅" for ch in text):
+        return "en"  # a short plain-ASCII text (a model name, a one-line spec): too short to tell, not flagged
     hits = sum(1 for w in words if w in _EN_WORDS)
     return "en" if hits / len(words) >= 0.08 else "other"
 
@@ -606,6 +614,7 @@ def build_quality(
 
 
 IMAGE_ISSUE_TITLES = {
+    "no_photo": "منتجات بلا صورة في الموقع (يظهر مكانها شعار المتجر؛ ارفع صورة المنتج في أودو)",
     "background_not_plain": "صور خلفيتها ليست بيضاء ولا سادة (يُفضَّل رفع صورة منتج على خلفية بيضاء)",
     "low_resolution": "صور منخفضة الدقة (أقل من 400 بكسل)",
     "odd_shape": "صور عريضة أو طويلة جداً (بنر أو صورة إعلانية)",
@@ -664,6 +673,7 @@ def build_outputs(
     now: float,
     new_days: int = 14,
     clean_images: Optional[Dict[int, str]] = None,
+    no_photo: Optional[set] = None,
 ) -> Tuple[Dict[str, Any], Dict[int, Dict[str, Any]]]:
     products: List[Dict[str, Any]] = []
     full: Dict[int, Dict[str, Any]] = {}
@@ -683,7 +693,8 @@ def build_outputs(
         watched = bool(seen_at) and seen_at > 0  # 0 means "already there when we started watching"
         is_new = watched and (now - seen_at) < new_days * 86400
         original = absolute(site, f"/web/image/product.template/{c.id}/image_512")
-        image = (clean_images or {}).get(c.id) or original
+        has_photo = c.id not in (no_photo or set())
+        image = ((clean_images or {}).get(c.id) or original) if has_photo else ""
         item = {
             "id": c.id,
             "name": c.name or d.get("name") or "",
@@ -703,13 +714,14 @@ def build_outputs(
         if cid:
             cat_counts[cid] = cat_counts.get(cid, 0) + 1
             cat_names[cid] = cname
-            if stock != "out" and cid not in cat_image:
+            if stock != "out" and cid not in cat_image and image:
                 cat_image[cid] = image
         gallery = list(d.get("images") or [original])
-        if image != original:
-            # the main picture is the square one; the other pictures of the product stay as they are
-            main_key = f"/web/image/product.template/{c.id}"
-            gallery = [image] + [g for g in gallery if _image_key(g) != main_key]
+        if not has_photo:
+            gallery = []
+        elif image != original:
+            # the main picture is the square one; the product's other pictures stay as they are
+            gallery = [image] + [g for g in gallery if not _is_main_picture(g)]
         site_desc = (d.get("description") or "").strip()
         if site_desc:
             description, source = site_desc, "site"
@@ -738,6 +750,7 @@ def build_outputs(
 
 
 IMAGE_RETRY_SECONDS = 6 * 3600
+PLACEHOLDER_MIN_COPIES = 10  # identical pictures on this many products = the website's placeholder
 
 
 def image_source_path(pid: int) -> str:
@@ -762,9 +775,9 @@ def sync_images(
     * a picture that cannot be read keeps its original address (nothing is written for it).
     Only GET requests, one at a time, at the same slow pace as the pages."""
     try:
-        from images import normalize_image
+        from images import IMAGE_VERSION, normalize_image
     except ImportError:  # pragma: no cover
-        from crawler.images import normalize_image
+        from crawler.images import IMAGE_VERSION, normalize_image
 
     os.makedirs(out_dir, exist_ok=True)
     now = time.time()
@@ -775,7 +788,8 @@ def sync_images(
     def have_prev(pid: int) -> bool:
         f = prev_file(pid)
         st = images_state.get(str(pid)) or {}
-        return bool(f) and os.path.exists(f) and bool(st.get("ok"))
+        return (bool(f) and os.path.exists(f) and bool(st.get("ok")) and not st.get("no_photo")
+                and st.get("iv") == IMAGE_VERSION)
 
     def carry(pid: int) -> None:
         shutil.copyfile(prev_file(pid), os.path.join(out_dir, f"{pid}.webp"))
@@ -785,7 +799,7 @@ def sync_images(
         st = images_state.get(str(pid)) or {}
         if have_prev(pid):
             known.append(pid)
-        elif not st or now - float(st.get("checked_at", 0)) > IMAGE_RETRY_SECONDS:
+        elif not st or st.get("iv") != IMAGE_VERSION or now - float(st.get("checked_at", 0)) > IMAGE_RETRY_SECONDS:
             missing.append(pid)
     known.sort(key=lambda i: float((images_state.get(str(i)) or {}).get("checked_at", 0)))
     check_now = set(known[: max(0, revalidate)])
@@ -843,12 +857,33 @@ def sync_images(
         with open(os.path.join(out_dir, f"{pid}.webp"), "wb") as fh:
             fh.write(webp)
         images_state[str(pid)] = {
-            "ok": True, "checked_at": time.time(), "etag": meta.get("etag", ""),
+            "ok": True, "iv": IMAGE_VERSION, "checked_at": time.time(), "hash": hashlib.md5(data).hexdigest()[:16],
+            "etag": meta.get("etag", ""),
             "last_modified": meta.get("last_modified", ""), "source": info["source"],
             "action": info["action"], "issues": info["issues"],
         }
         made += 1
-    log(f"Pictures: {made} made, {unchanged} unchanged, {failed} unreadable.")
+    # The website serves ONE "no picture" placeholder for every product that has none. The same
+    # picture found on many products is that placeholder: such a product is shown with the app's own
+    # logo placeholder instead, and listed so the team can upload a photo.
+    copies: Dict[str, int] = {}
+    for pid in ids:
+        st = images_state.get(str(pid)) or {}
+        if st.get("ok") and st.get("hash"):
+            copies[st["hash"]] = copies.get(st["hash"], 0) + 1
+    shared = {h for h, n in copies.items() if n >= PLACEHOLDER_MIN_COPIES}
+    for pid in ids:
+        st = images_state.get(str(pid)) or {}
+        if st.get("ok") and st.get("hash") in shared:
+            st["no_photo"] = True
+            st["issues"] = ["no_photo"]
+            try:
+                os.remove(os.path.join(out_dir, f"{pid}.webp"))
+            except FileNotFoundError:
+                pass
+            images_state[str(pid)] = st
+    log(f"Pictures: {made} made, {unchanged} unchanged, {failed} unreadable, "
+        f"{sum(1 for p in ids if (images_state.get(str(p)) or {}).get('no_photo'))} products without a photo.")
     return images_state
 
 
@@ -1001,6 +1036,7 @@ def run(args: argparse.Namespace, log=print) -> int:
 
         images_state: Dict[str, Dict[str, Any]] = dict(prev_state.get("images", {}))
         clean_images: Dict[int, str] = {}
+        no_photo: set = set()
         public_base = (getattr(args, "public_base", "") or "").rstrip("/")
         if public_base:
             if http.robots_allow(image_source_path(ids[0])):
@@ -1014,6 +1050,7 @@ def run(args: argparse.Namespace, log=print) -> int:
                     pid: f"{public_base}/v1/img/{pid}.webp"
                     for pid in ids if os.path.exists(os.path.join(img_dir, f"{pid}.webp"))
                 }
+                no_photo = {int(k) for k, v in images_state.items() if k.isdigit() and v.get("no_photo")}
             else:
                 log("robots.txt does not allow the product pictures: the original pictures are used.")
     except Blocked as e:
@@ -1021,7 +1058,8 @@ def run(args: argparse.Namespace, log=print) -> int:
         return 4
 
     catalog, full = build_outputs(
-        site, cards, cat_of, brand_of, details, first_seen, bootstrap, time.time(), clean_images=clean_images
+        site, cards, cat_of, brand_of, details, first_seen, bootstrap, time.time(),
+        clean_images=clean_images, no_photo=no_photo,
     )
     out = args.out
     write_json(os.path.join(out, "v1", "catalog.json"), catalog)
