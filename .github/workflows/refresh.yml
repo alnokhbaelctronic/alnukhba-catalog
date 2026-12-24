@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "23 * * * *"   # every hour
   workflow_dispatch:
+    inputs:
+      publish_branch:
+        description: "Branch to publish to (gh-pages is the live one; use gh-pages-preview to look at a result first)"
+        default: "gh-pages"
+        required: false
 
 concurrency:
   group: refresh
@@ -33,25 +38,41 @@ jobs:
       - name: Self-test of the reader
         run: python -m pytest -q tests
 
-      - name: Previous state (what was checked last time)
+      - name: Previous state and pictures (what was checked last time)
+        env:
+          TARGET: ${{ inputs.publish_branch || 'gh-pages' }}
         run: |
-          # Read it from the publishing branch itself, so it works even before GitHub Pages is switched on.
-          if git fetch --depth=1 origin gh-pages 2>/dev/null && git show FETCH_HEAD:v1/state.json > prev_state.json 2>/dev/null; then
-            echo "previous state found"
-          else
-            echo '{}' > prev_state.json
-            echo "no previous state: this is the first full read"
-          fi
+          # Read them from the publishing branch itself (falls back to the live one), so it works even
+          # before GitHub Pages is switched on.
+          echo '{}' > prev_state.json
+          mkdir -p prev_site
+          for b in "$TARGET" gh-pages; do
+            if git fetch --depth=1 origin "$b" 2>/dev/null && git show FETCH_HEAD:v1/state.json > prev_state.json 2>/dev/null; then
+              echo "previous state found on $b"
+              git archive FETCH_HEAD v1/img 2>/dev/null | tar -x -C prev_site 2>/dev/null || echo "no previous pictures"
+              break
+            fi
+          done
           ls -l prev_state.json
+          ls prev_site/v1/img 2>/dev/null | wc -l
 
       - name: Read the store website
-        run: python crawler/crawl.py --out site --prev-state prev_state.json
+        env:
+          TARGET: ${{ inputs.publish_branch || 'gh-pages' }}
+        run: |
+          python crawler/crawl.py --out site --prev-state prev_state.json \
+            --prev-images prev_site/v1/img \
+            --public-base "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+
+      - name: Check the result before publishing (every product must have a description)
+        run: python crawler/verify.py site
 
       - name: Publish to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site
+          publish_branch: ${{ inputs.publish_branch || 'gh-pages' }}
           force_orphan: true
           user_name: "catalogue-bot"
           user_email: "catalogue-bot@users.noreply.github.com"

@@ -17,9 +17,11 @@ Availability follows exactly what the website shows: the page of a product that 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.error
@@ -30,6 +32,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from bs4 import BeautifulSoup
+
+try:  # run as a script (python crawler/crawl.py) or imported by the tests
+    from brands import brand_aliases, canonical_brand, detect_brand
+except ImportError:  # pragma: no cover
+    from crawler.brands import brand_aliases, canonical_brand, detect_brand
 
 USER_AGENT = "AlNukhbaCatalogBot/1.0 (read-only catalogue sync for the store's own mobile app)"
 
@@ -272,15 +279,62 @@ def _iter_ld_objects(soup: BeautifulSoup) -> Iterable[Dict[str, Any]]:
                 yield obj
 
 
+# Version of what is read from a product page. Raised when the reader learns to read more, so every
+# product page is read again once (older saved details carry a lower number).
+PARSE_VERSION = 2
+
+# Texts of the shop's own interface that sit in the same blocks as the description.
+_UI_TEXTS = {"تواصل معنا", "contact us", "(مراجعة 0)", "إضافة إلى عربة التسوق", "اشترِ الآن"}
+
+
+def html_to_text(node: Any) -> str:
+    """Text of a description block: paragraphs and <br> become line breaks, list items get a bullet."""
+    copy = BeautifulSoup(str(node), "lxml")
+    for junk in copy.select("script, style, svg, button, form, .o_product_page_reviews"):
+        junk.decompose()
+    for br in copy.select("br"):
+        br.replace_with("\n")
+    for li in copy.select("li"):
+        li.insert_before("• ")
+    for block in copy.select("p, h1, h2, h3, h4, h5, h6"):
+        block.append("\n\n")  # a blank line between paragraphs
+    for block in copy.select("div, li, tr"):
+        block.append("\n")
+    return clean_text(copy.get_text(""))
+
+
+def parse_description(soup: BeautifulSoup) -> str:
+    """The description the shop shows on the product page (the editable block under the title).
+
+    The shop keeps a hidden "contact us" block (class d-none) in every product page; it is not a
+    description and is skipped."""
+    root = soup.select_one("#product_details") or soup
+    parts: List[str] = []
+    for block in root.select(".oe_structure"):
+        classes = block.get("class") or []
+        if "d-none" in classes or any("d-none" in (p.get("class") or []) for p in block.find_parents(class_="d-none")):
+            continue
+        text = html_to_text(block)
+        if not text or text.strip().lower() in _UI_TEXTS:
+            continue
+        parts.append(text)
+    return "\n\n".join(parts).strip()
+
+
 def _image_key(path: str) -> str:
     base = urllib.parse.urlparse(path).path
     m = re.match(r"(/web/image/[^/]+/\d+)", base)
     return m.group(1) if m else base
 
 
+def _is_main_picture(path: str) -> bool:
+    """The product's own main picture (not one of the extra pictures the shop attaches to it)."""
+    return _image_key(path).startswith(("/web/image/product.template/", "/web/image/product.product/"))
+
+
 def parse_product(html: str, site: str) -> Dict[str, Any]:
     soup = BeautifulSoup(html, "lxml")
-    detail: Dict[str, Any] = {"stock": None, "description": "", "images": [], "name": ""}
+    detail: Dict[str, Any] = {"stock": None, "description": "", "images": [], "name": "", "sku": "", "v": PARSE_VERSION}
 
     for obj in _iter_ld_objects(soup):
         if obj.get("@type") != "Product":
@@ -288,6 +342,7 @@ def parse_product(html: str, site: str) -> Dict[str, Any]:
         detail["name"] = str(obj.get("name") or "").strip()
         desc = obj.get("description") or ""
         detail["description"] = clean_text(BeautifulSoup(str(desc), "lxml").get_text("\n"))
+        detail["sku"] = str(obj.get("sku") or "").strip()
         offers = obj.get("offers")
         if isinstance(offers, list):
             offers = offers[0] if offers else {}
@@ -295,6 +350,11 @@ def parse_product(html: str, site: str) -> Dict[str, Any]:
             detail["stock"] = map_availability(str(offers.get("availability") or ""))
             detail["ld_price"] = parse_number(str(offers.get("price") or ""))
         break
+
+    # What the page really shows as the description wins over the short structured-data text.
+    shown = parse_description(soup)
+    if len(shown) >= len(detail["description"]):
+        detail["description"] = shown
 
     # If the page itself says that only a few pieces are left, the product is shown as "last pieces".
     # (The shop does not print this in the page today, so normally nothing is found here.)
@@ -382,6 +442,40 @@ class Http:
             time.sleep(3 * attempt)
         raise RuntimeError("unreachable")
 
+    def get_image(self, path_or_url: str, etag: str = "", last_modified: str = "") -> Tuple[int, bytes, Dict[str, str]]:
+        """Plain GET of one picture. Sends If-None-Match / If-Modified-Since when the picture was read before,
+        so an unchanged picture costs one tiny answer (304) and no download.
+        Returns (status, bytes, {"etag", "last_modified"}); status is 200 or 304."""
+        url = encode_url(absolute(self.site, path_or_url))
+        for attempt in range(1, self.retries + 1):
+            wait = self.min_interval - (time.monotonic() - self._last)
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+            self.requests += 1
+            headers = {"User-Agent": USER_AGENT, "Accept": "image/*"}
+            if etag:
+                headers["If-None-Match"] = etag
+            if last_modified:
+                headers["If-Modified-Since"] = last_modified
+            req = urllib.request.Request(url, headers=headers, method="GET")
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    meta = {"etag": resp.headers.get("ETag", "") or "", "last_modified": resp.headers.get("Last-Modified", "") or ""}
+                    return 200, resp.read(), meta
+            except urllib.error.HTTPError as e:
+                if e.code == 304:
+                    return 304, b"", {"etag": etag, "last_modified": last_modified}
+                if e.code in (403, 429):
+                    raise Blocked(f"{e.code} from {url}") from e
+                if e.code == 404 or attempt == self.retries:
+                    raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                if attempt == self.retries:
+                    raise
+            time.sleep(3 * attempt)
+        raise RuntimeError("unreachable")
+
     def robots_allow(self, path: str) -> bool:
         if not hasattr(self, "_robots"):
             self._robots = None
@@ -438,6 +532,136 @@ def now_iso(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
 
 
+def fallback_description(name: str, brand: str, category: str) -> str:
+    """A truthful description for a product whose page has none: only what is known (name, brand,
+    section). No invented specifications."""
+    name = (name or "").strip()
+    bits = []
+    if brand:
+        bits.append(f"من {brand}")
+    if category:
+        bits.append(f"ضمن قسم {category}")
+    first = name + (" — " + "، ".join(bits) if bits else "") + "."
+    return f"{first}\nمتوفر لدى النخبة للإلكترونات. للاستفسار عن المواصفات والتوفر تواصل معنا."
+
+
+_EN_WORDS = {"the", "and", "with", "for", "is", "of", "to", "in", "your", "a", "an", "this", "that", "from", "up", "it", "on", "are", "you", "features"}
+
+
+def guess_language(text: str) -> str:
+    """'ar', 'en' or 'other' (Spanish, Italian, Slovenian ...). A rough guess, used only for the report."""
+    letters = [ch for ch in text if ch.isalpha()]
+    if not letters:
+        return "other"
+    arabic = sum(1 for ch in letters if "\u0600" <= ch <= "\u06FF")
+    if arabic / len(letters) >= 0.3:
+        return "ar"
+    words = re.findall(r"[a-zA-Z']+", text.lower())
+    if not words:
+        return "other"
+    if len(words) < 12 and all(ord(ch) < 128 or ch in "–—’‘“”•⭐✅" for ch in text):
+        return "en"  # a short plain-ASCII text (a model name, a one-line spec): too short to tell, not flagged
+    hits = sum(1 for w in words if w in _EN_WORDS)
+    return "en" if hits / len(words) >= 0.08 else "other"
+
+
+def build_quality(
+    catalog: Dict[str, Any],
+    full: Dict[int, Dict[str, Any]],
+    details: Dict[int, Dict[str, Any]],
+    images_state: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """A work list for the store team: what the website itself is still missing."""
+    prods = catalog["products"]
+    no_brand = [{"id": p["id"], "name": p["name"]} for p in prods if not p["brand"]]
+    pending, missing, other_lang, short = [], [], [], []
+    from_site = 0
+    for p in prods:
+        f = full[p["id"]]
+        row = {"id": p["id"], "name": p["name"], "url": p["url"]}
+        if f.get("description_source") == "site":
+            from_site += 1
+            lang = guess_language(f["description"])
+            if lang == "other":
+                other_lang.append(dict(row, language=lang))
+            if len(f["description"]) < 40:
+                short.append(row)
+        elif (details.get(p["id"]) or {}).get("v") == PARSE_VERSION:
+            missing.append(row)
+        else:
+            pending.append(row)
+    by_issue: Dict[str, List[Dict[str, Any]]] = {}
+    cleaned = 0
+    for p in prods:
+        st = (images_state or {}).get(str(p["id"])) or {}
+        if st.get("ok") and st.get("action") == "cleaned" and not st.get("issues"):
+            cleaned += 1
+        for issue in st.get("issues", []):
+            by_issue.setdefault(issue, []).append({"id": p["id"], "name": p["name"], "url": p["url"]})
+    return {
+        "built_at": catalog["built_at"],
+        "products": len(prods),
+        "images": {"cleaned_ok": cleaned, "problems": by_issue},
+        "brands": {"with_brand": len(prods) - len(no_brand), "without_brand": no_brand},
+        "descriptions": {
+            "from_website": from_site,
+            "missing_on_website": missing,
+            "not_read_yet": len(pending),
+            "not_arabic_or_english": other_lang,
+            "very_short": short,
+        },
+    }
+
+
+IMAGE_ISSUE_TITLES = {
+    "no_photo": "منتجات بلا صورة في الموقع (يظهر مكانها شعار المتجر؛ ارفع صورة المنتج في أودو)",
+    "background_not_plain": "صور خلفيتها ليست بيضاء ولا سادة (يُفضَّل رفع صورة منتج على خلفية بيضاء)",
+    "low_resolution": "صور منخفضة الدقة (أقل من 400 بكسل)",
+    "odd_shape": "صور عريضة أو طويلة جداً (بنر أو صورة إعلانية)",
+    "blank": "صور شبه فارغة",
+    "unreadable": "صور تعذّرت قراءتها",
+    "unreachable": "صور لم يردّ الموقع بها",
+}
+
+
+def quality_html(q: Dict[str, Any], site: str) -> str:
+    def rows(items: List[Dict[str, Any]], link: bool = True) -> str:
+        out = []
+        for it in items:
+            name = (it.get("name") or "").replace("<", "&lt;")
+            if link and it.get("url"):
+                href = absolute(site, it["url"])
+                out.append(f'<tr><td>{it["id"]}</td><td><a href="{href}">{name}</a></td></tr>')
+            else:
+                out.append(f'<tr><td>{it["id"]}</td><td>{name}</td></tr>')
+        return "".join(out)
+
+    d = q["descriptions"]
+    return (
+        "<!doctype html><html lang=ar dir=rtl><meta charset=utf-8><title>قائمة عمل الكتالوج</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px}"
+        "table{border-collapse:collapse;width:100%;margin-bottom:28px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:right}"
+        "h2{margin-top:32px}</style>"
+        f"<h1>قائمة عمل الكتالوج</h1><p>آخر تحديث: {q['built_at']} · عدد المنتجات: {q['products']}</p>"
+        f"<h2>منتجات بلا وصف في الموقع ({len(d['missing_on_website'])})</h2>"
+        "<p>يعرض التطبيق لها وصفاً مبسّطاً مؤقتاً. أضف الوصف في أودو (حقل الوصف التفصيلي لصفحة المنتج) فيظهر في التطبيق تلقائياً.</p>"
+        f"<table><tr><th>الرقم</th><th>المنتج</th></tr>{rows(d['missing_on_website'])}</table>"
+        f"<h2>أوصاف بلغة غير العربية والإنجليزية ({len(d['not_arabic_or_english'])})</h2>"
+        "<p>تقدير تقريبي بالآلة، يُراجع يدوياً.</p>"
+        f"<table><tr><th>الرقم</th><th>المنتج</th></tr>{rows(d['not_arabic_or_english'])}</table>"
+        + "".join(
+            f"<h2>{IMAGE_ISSUE_TITLES.get(k, k)} ({len(v)})</h2>"
+            f"<table><tr><th>الرقم</th><th>المنتج</th></tr>{rows(v)}</table>"
+            for k, v in sorted(q.get("images", {}).get("problems", {}).items())
+        )
+        + f"<h2>أوصاف قصيرة جداً ({len(d['very_short'])})</h2>"
+        f"<table><tr><th>الرقم</th><th>المنتج</th></tr>{rows(d['very_short'])}</table>"
+        f"<h2>منتجات بلا ماركة معروفة ({len(q['brands']['without_brand'])})</h2>"
+        f"<table><tr><th>الرقم</th><th>المنتج</th></tr>{rows(q['brands']['without_brand'], link=False)}</table>"
+        "</html>"
+    )
+
+
 def build_outputs(
     site: str,
     cards: List[Card],
@@ -448,6 +672,8 @@ def build_outputs(
     bootstrap: bool,
     now: float,
     new_days: int = 14,
+    clean_images: Optional[Dict[int, str]] = None,
+    no_photo: Optional[set] = None,
 ) -> Tuple[Dict[str, Any], Dict[int, Dict[str, Any]]]:
     products: List[Dict[str, Any]] = []
     full: Dict[int, Dict[str, Any]] = {}
@@ -460,9 +686,15 @@ def build_outputs(
         stock = d.get("stock") or "available"
         cid, cname = cat_of.get(c.id, (0, ""))
         seen_at = first_seen.get(c.id)
+        title = c.name or d.get("name") or ""
+        # The maker named in the product name is the most reliable source; the shop's own filter
+        # label (written the usual way) is the fallback.
+        brand = detect_brand(title) or canonical_brand(brand_of.get(c.id, ""))
         watched = bool(seen_at) and seen_at > 0  # 0 means "already there when we started watching"
         is_new = watched and (now - seen_at) < new_days * 86400
-        image = absolute(site, f"/web/image/product.template/{c.id}/image_512")
+        original = absolute(site, f"/web/image/product.template/{c.id}/image_512")
+        has_photo = c.id not in (no_photo or set())
+        image = ((clean_images or {}).get(c.id) or original) if has_photo else ""
         item = {
             "id": c.id,
             "name": c.name or d.get("name") or "",
@@ -471,8 +703,8 @@ def build_outputs(
             "image_url": image,
             "category_id": cid,
             "category_name": cname,
-            "brand": brand_of.get(c.id, ""),
-            "sku": "",
+            "brand": brand,
+            "sku": d.get("sku", "") or "",
             "stock": stock,
             "url": c.href,
             "is_new": bool(is_new),
@@ -482,17 +714,177 @@ def build_outputs(
         if cid:
             cat_counts[cid] = cat_counts.get(cid, 0) + 1
             cat_names[cid] = cname
-            if stock != "out" and cid not in cat_image:
+            if stock != "out" and cid not in cat_image and image:
                 cat_image[cid] = image
-        gallery = d.get("images") or [image]
-        full[c.id] = dict(item, description=d.get("description", ""), images=gallery, specifications={})
+        gallery = list(d.get("images") or [original])
+        if not has_photo:
+            gallery = []
+        elif image != original:
+            # the main picture is the square one; the product's other pictures stay as they are
+            gallery = [image] + [g for g in gallery if not _is_main_picture(g)]
+        site_desc = (d.get("description") or "").strip()
+        if site_desc:
+            description, source = site_desc, "site"
+        else:
+            description, source = fallback_description(item["name"], brand, cname), "generated"
+        full[c.id] = dict(item, description=description, description_source=source, images=gallery, specifications={})
 
     categories = [
         {"id": cid, "name": cat_names[cid], "image_url": cat_image.get(cid), "count": n}
         for cid, n in sorted(cat_counts.items(), key=lambda kv: -kv[1])
     ]
-    catalog = {"built_at": now_iso(now), "source": "public-website", "products": products, "categories": categories}
+    brand_counts: Dict[str, int] = {}
+    for p in products:
+        if p["brand"]:
+            brand_counts[p["brand"]] = brand_counts.get(p["brand"], 0) + 1
+    # Brands with the other spellings a shopper types (Arabic <-> Latin), most products first.
+    brand_list = [
+        {"name": n, "count": c, "aliases": brand_aliases(n)}
+        for n, c in sorted(brand_counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    ]
+    catalog = {
+        "built_at": now_iso(now), "source": "public-website", "products": products,
+        "categories": categories, "brands": brand_list,
+    }
     return catalog, full
+
+
+IMAGE_RETRY_SECONDS = 6 * 3600
+PLACEHOLDER_MIN_COPIES = 10  # identical pictures on this many products = the website's placeholder
+
+
+def image_source_path(pid: int) -> str:
+    return f"/web/image/product.template/{pid}/image_1024"
+
+
+def sync_images(
+    http: Http,
+    ids: List[int],
+    images_state: Dict[str, Dict[str, Any]],
+    prev_dir: str,
+    out_dir: str,
+    revalidate: int,
+    deadline: float,
+    log=print,
+) -> Dict[str, Dict[str, Any]]:
+    """Square, white-background versions of the product pictures, written to <out_dir>/<id>.webp.
+
+    * a picture that was never made (or whose file is gone) is made first;
+    * the others are copied from the previous publication, and the `revalidate` ones checked longest
+      ago are asked "has it changed?" (If-None-Match, a tiny answer when it has not);
+    * a picture that cannot be read keeps its original address (nothing is written for it).
+    Only GET requests, one at a time, at the same slow pace as the pages."""
+    try:
+        from images import IMAGE_VERSION, normalize_image
+    except ImportError:  # pragma: no cover
+        from crawler.images import IMAGE_VERSION, normalize_image
+
+    os.makedirs(out_dir, exist_ok=True)
+    now = time.time()
+
+    def prev_file(pid: int) -> str:
+        return os.path.join(prev_dir, f"{pid}.webp") if prev_dir else ""
+
+    def have_prev(pid: int) -> bool:
+        f = prev_file(pid)
+        st = images_state.get(str(pid)) or {}
+        return (bool(f) and os.path.exists(f) and bool(st.get("ok")) and not st.get("no_photo")
+                and st.get("iv") == IMAGE_VERSION)
+
+    def carry(pid: int) -> None:
+        shutil.copyfile(prev_file(pid), os.path.join(out_dir, f"{pid}.webp"))
+
+    missing, known = [], []
+    for pid in ids:
+        st = images_state.get(str(pid)) or {}
+        if have_prev(pid):
+            known.append(pid)
+        elif not st or st.get("iv") != IMAGE_VERSION or now - float(st.get("checked_at", 0)) > IMAGE_RETRY_SECONDS:
+            missing.append(pid)
+    known.sort(key=lambda i: float((images_state.get(str(i)) or {}).get("checked_at", 0)))
+    check_now = set(known[: max(0, revalidate)])
+    for pid in known:
+        if pid not in check_now:
+            carry(pid)
+
+    made = unchanged = failed = 0
+    out_of_time = False
+    for pid in missing + [i for i in known if i in check_now]:
+        if out_of_time or time.time() > deadline:
+            if not out_of_time:
+                log("Time limit reached: the rest of the pictures are done in the next run.")
+            out_of_time = True
+            if have_prev(pid):
+                carry(pid)
+            continue
+        st = images_state.get(str(pid)) or {}
+        prev_ok = have_prev(pid)
+        try:
+            status, data, meta = http.get_image(
+                image_source_path(pid),
+                etag=st.get("etag", "") if prev_ok else "",
+                last_modified=st.get("last_modified", "") if prev_ok else "",
+            )
+        except urllib.error.HTTPError as e:
+            failed += 1
+            log(f"  picture {pid} skipped ({e.code}).")
+            if prev_ok:
+                carry(pid)
+            else:
+                images_state[str(pid)] = {"ok": False, "checked_at": time.time(), "issues": ["unreachable"]}
+            continue
+        except urllib.error.URLError as e:
+            failed += 1
+            log(f"  picture {pid} skipped ({e}).")
+            if prev_ok:
+                carry(pid)
+            continue
+        if status == 304 and prev_ok:
+            carry(pid)
+            st["checked_at"] = time.time()
+            images_state[str(pid)] = st
+            unchanged += 1
+            continue
+        try:
+            webp, info = normalize_image(data)
+        except ValueError:
+            failed += 1
+            if prev_ok:
+                carry(pid)
+            else:
+                images_state[str(pid)] = {"ok": False, "checked_at": time.time(), "issues": ["unreadable"]}
+            continue
+        with open(os.path.join(out_dir, f"{pid}.webp"), "wb") as fh:
+            fh.write(webp)
+        images_state[str(pid)] = {
+            "ok": True, "iv": IMAGE_VERSION, "checked_at": time.time(), "hash": hashlib.md5(data).hexdigest()[:16],
+            "etag": meta.get("etag", ""),
+            "last_modified": meta.get("last_modified", ""), "source": info["source"],
+            "action": info["action"], "issues": info["issues"],
+        }
+        made += 1
+    # The website serves ONE "no picture" placeholder for every product that has none. The same
+    # picture found on many products is that placeholder: such a product is shown with the app's own
+    # logo placeholder instead, and listed so the team can upload a photo.
+    copies: Dict[str, int] = {}
+    for pid in ids:
+        st = images_state.get(str(pid)) or {}
+        if st.get("ok") and st.get("hash"):
+            copies[st["hash"]] = copies.get(st["hash"], 0) + 1
+    shared = {h for h, n in copies.items() if n >= PLACEHOLDER_MIN_COPIES}
+    for pid in ids:
+        st = images_state.get(str(pid)) or {}
+        if st.get("ok") and st.get("hash") in shared:
+            st["no_photo"] = True
+            st["issues"] = ["no_photo"]
+            try:
+                os.remove(os.path.join(out_dir, f"{pid}.webp"))
+            except FileNotFoundError:
+                pass
+            images_state[str(pid)] = st
+    log(f"Pictures: {made} made, {unchanged} unchanged, {failed} unreadable, "
+        f"{sum(1 for p in ids if (images_state.get(str(p)) or {}).get('no_photo'))} products without a photo.")
+    return images_state
 
 
 def pick_refresh(ids: List[int], checked_at: Dict[int, float], budget: int) -> List[int]:
@@ -609,9 +1001,13 @@ def run(args: argparse.Namespace, log=print) -> int:
             mapped_at = started
             log(f"{len(cats)} categories, {len(brands)} brands read.")
 
-        budget = len(ids) if bootstrap else args.budget
+        # Pages read by an older version of the reader are read again (it now knows more), first.
+        stale = [i for i in ids if details.get(i, {}).get("v") != PARSE_VERSION]
+        budget = len(ids) if bootstrap else max(args.budget, min(len(stale), 1500))
         by_id = {c.id: c for c in cards}
-        todo = pick_refresh(ids, {i: checked_at.get(i, 0.0) for i in ids}, budget)
+        todo = pick_refresh(
+            ids, {i: (0.0 if i in set(stale) else checked_at.get(i, 0.0)) for i in ids}, budget
+        )
         log(f"Checking the availability of {len(todo)} product pages ...")
         done = 0
         for pid in todo:
@@ -637,11 +1033,34 @@ def run(args: argparse.Namespace, log=print) -> int:
             if time.time() - started > args.max_minutes * 60:
                 log("Time limit reached: the rest is checked in the next run.")
                 break
+
+        images_state: Dict[str, Dict[str, Any]] = dict(prev_state.get("images", {}))
+        clean_images: Dict[int, str] = {}
+        no_photo: set = set()
+        public_base = (getattr(args, "public_base", "") or "").rstrip("/")
+        if public_base:
+            if http.robots_allow(image_source_path(ids[0])):
+                log("Making the square product pictures ...")
+                img_dir = os.path.join(args.out, "v1", "img")
+                images_state = sync_images(
+                    http, ids, images_state, getattr(args, "prev_images", "") or "", img_dir,
+                    revalidate=getattr(args, "image_budget", 150), deadline=started + args.max_minutes * 60, log=log,
+                )
+                clean_images = {
+                    pid: f"{public_base}/v1/img/{pid}.webp"
+                    for pid in ids if os.path.exists(os.path.join(img_dir, f"{pid}.webp"))
+                }
+                no_photo = {int(k) for k, v in images_state.items() if k.isdigit() and v.get("no_photo")}
+            else:
+                log("robots.txt does not allow the product pictures: the original pictures are used.")
     except Blocked as e:
         log(f"The website asked us to slow down ({e}). Stopping; the previous data stays online.")
         return 4
 
-    catalog, full = build_outputs(site, cards, cat_of, brand_of, details, first_seen, bootstrap, time.time())
+    catalog, full = build_outputs(
+        site, cards, cat_of, brand_of, details, first_seen, bootstrap, time.time(),
+        clean_images=clean_images, no_photo=no_photo,
+    )
     out = args.out
     write_json(os.path.join(out, "v1", "catalog.json"), catalog)
     for pid, item in full.items():
@@ -652,12 +1071,17 @@ def run(args: argparse.Namespace, log=print) -> int:
         "mapped_at": mapped_at,
         "category_of": {str(k): [v[0], v[1]] for k, v in cat_of.items() if k in set(ids)},
         "brand_of": {str(k): v for k, v in brand_of.items() if k in set(ids)},
+        "images": {k: v for k, v in images_state.items() if k.isdigit() and int(k) in set(ids)},
         "products": {
             str(i): {"detail": details.get(i, {}), "checked_at": checked_at.get(i, 0), "first_seen": first_seen.get(i, 0.0)}
             for i in ids
         },
     }
     write_json(os.path.join(out, "v1", "state.json"), state)
+    quality = build_quality(catalog, full, details, images_state)
+    write_json(os.path.join(out, "v1", "quality.json"), quality)
+    with open(os.path.join(out, "quality.html"), "w", encoding="utf-8") as fh:
+        fh.write(quality_html(quality, site))
     with open(os.path.join(out, ".nojekyll"), "w") as fh:
         fh.write("")
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as fh:
@@ -687,6 +1111,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--min-products", type=int, default=int(os.environ.get("MIN_PRODUCTS", "50")))
     ap.add_argument("--remap-hours", type=float, default=6.0)
     ap.add_argument("--max-minutes", type=float, default=float(os.environ.get("MAX_MINUTES", "150")))
+    ap.add_argument("--public-base", default=os.environ.get("PUBLIC_BASE", ""),
+                    help="public address of the published folder; when given, square product pictures are made and used")
+    ap.add_argument("--prev-images", default=os.environ.get("PREV_IMAGES", ""),
+                    help="folder with the pictures of the previous publication (v1/img)")
+    ap.add_argument("--image-budget", type=int, default=int(os.environ.get("IMAGE_BUDGET", "150")),
+                    help="already-made pictures to ask the website about again per run")
     args = ap.parse_args(argv)
     return run(args)
 
