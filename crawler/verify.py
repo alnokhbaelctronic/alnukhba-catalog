@@ -14,6 +14,11 @@ import os
 import sys
 from typing import List
 
+try:
+    import logo_tool
+except ImportError:  # imported as a package
+    from crawler import logo_tool
+
 MIN_BRAND_SHARE = 0.80
 
 
@@ -55,6 +60,15 @@ def verify(site_dir: str) -> List[str]:
             counted[p["brand"]] = counted.get(p["brand"], 0) + 1
     if listed != counted:
         problems.append("the brand list does not match the products")
+    for b in catalog.get("brands", []):
+        url = b.get("logo")
+        if not url:
+            continue
+        # .../v1/brands/<slug>.png?v=<hash>  ->  <site>/v1/brands/<slug>.png
+        name = url.split("/v1/brands/", 1)[-1].split("?", 1)[0]
+        reason = logo_tool.check_logo_file(os.path.join(site_dir, "v1", "brands", name))
+        if reason:
+            problems.append(f"logo of {b.get('name')}: {reason}")
     return problems
 
 
