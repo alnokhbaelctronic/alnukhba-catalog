@@ -1,0 +1,101 @@
+{
+  "_help": "شرائح الصفحة الرئيسية في التطبيق: حتى 6 شرائح نشطة. لتغيير نص أو رابط أو إيقاف شريحة عدّل هذا الملف فقط. لتغيير الصورة عدّل الحقل art ثم شغّل python tools/make_slides.py (انظر README_AR.md).",
+  "slides": [
+    {
+      "id": "phones",
+      "active": true,
+      "title": "الهواتف والتابلت",
+      "subtitle": "أحدث الهواتف من سامسونج وآبل وهونر",
+      "action": {"type": "filter", "category": 267, "brands": ["Apple", "Samsung", "Honor", "Redmi", "Xiaomi"]},
+      "art": {
+        "products": [
+          {"id": 2650, "role": "hero"},
+          {"id": 2143, "role": "left"},
+          {"id": 1774, "role": "right"}
+        ],
+        "logos": ["apple", "samsung", "honor", "redmi"],
+        "glow": 0.22
+      }
+    },
+    {
+      "id": "accessories",
+      "active": true,
+      "title": "الإكسسوارات",
+      "subtitle": "شواحن وباور بانك وملحقات بأشهر الماركات",
+      "action": {"type": "category", "category": 138},
+      "art": {
+        "products": [
+          {"id": 602, "role": "hero"},
+          {"id": 296, "role": "left"},
+          {"id": 1070, "role": "right"}
+        ],
+        "logos": ["ugreen", "porodo", "green-lion", "powerology"],
+        "glow": 0.22
+      }
+    },
+    {
+      "id": "gaming",
+      "active": true,
+      "title": "إكسسوارات الجيمنج",
+      "subtitle": "يدّات تحكم وسماعات وملحقات للاعبين",
+      "action": {"type": "filter", "brands": ["PlayStation", "Fantech", "HyperX", "Cougar"]},
+      "art": {
+        "products": [
+          {"id": 2605, "role": "hero"},
+          {"id": 2714, "role": "left", "holes": true},
+          {"id": 531, "role": "right", "holes": true}
+        ],
+        "logos": ["playstation", "fantech", "hyperx", "cougar"],
+        "glow": 0.24
+      }
+    },
+    {
+      "id": "pc",
+      "active": true,
+      "title": "الكمبيوتر واللابتوب",
+      "subtitle": "لابتوبات وشاشات وقطع PC من أقوى الماركات",
+      "action": {"type": "filter", "category": 268, "brands": ["HP", "Lenovo", "ASUS", "MSI", "Intel", "Logitech", "Darkflash", "SAMA"]},
+      "art": {
+        "products": [
+          {"id": 2566, "role": "hero", "max_w": 540, "max_h": 420, "cx": 440},
+          {"id": 1944, "role": "left", "max_h": 300},
+          {"id": 2350, "role": "right", "max_w": 310, "max_h": 330, "cx": 745}
+        ],
+        "logos": ["lenovo", "asus", "msi", "logitech"],
+        "glow": 0.2
+      }
+    },
+    {
+      "id": "audio",
+      "active": true,
+      "title": "أجهزة الصوت",
+      "subtitle": "سماعات ومكبرات صوت بجودة تسمعها",
+      "action": {"type": "category", "category": 125},
+      "art": {
+        "products": [
+          {"id": 335, "role": "hero"},
+          {"id": 554, "role": "left", "holes": true},
+          {"id": 2732, "role": "right"}
+        ],
+        "logos": ["jbl", "ugreen", "lenyes", "porodo"],
+        "glow": 0.24
+      }
+    },
+    {
+      "id": "smart",
+      "active": true,
+      "title": "الأجهزة الذكية",
+      "subtitle": "ساعات ذكية من آبل وسامسونج وهواوي",
+      "action": {"type": "category", "category": 269},
+      "art": {
+        "products": [
+          {"id": 466, "role": "hero", "holes": true},
+          {"id": 1394, "role": "left"},
+          {"id": 534, "role": "right"}
+        ],
+        "logos": ["apple", "samsung", "huawei"],
+        "glow": 0.22
+      }
+    }
+  ]
+}
