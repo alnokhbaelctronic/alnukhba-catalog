@@ -36,9 +36,11 @@ from bs4 import BeautifulSoup
 try:  # run as a script (python crawler/crawl.py) or imported by the tests
     from brands import brand_aliases, canonical_brand, detect_brand
     from brand_logos import publish_logos
+    from banners import publish_banners
 except ImportError:  # pragma: no cover
     from crawler.brands import brand_aliases, canonical_brand, detect_brand
     from crawler.brand_logos import publish_logos
+    from crawler.banners import publish_banners
 
 USER_AGENT = "AlNukhbaCatalogBot/1.0 (read-only catalogue sync for the store's own mobile app)"
 
@@ -1066,6 +1068,11 @@ def run(args: argparse.Namespace, log=print) -> int:
     out = args.out
     with_logo = publish_logos(out, catalog["brands"], public_base, getattr(args, "logo_dir", "") or None)
     log(f"{with_logo} of {len(catalog['brands'])} brands have a logo.")
+    # The home-screen slides: a slide with a problem is left out and reported, it never stops the refresh.
+    slide_count, slide_problems = publish_banners(out, public_base, getattr(args, "banner_dir", "") or None)
+    for problem in slide_problems:
+        log(f"  slide skipped: {problem}")
+    log(f"{slide_count} home-screen slides published.")
     write_json(os.path.join(out, "v1", "catalog.json"), catalog)
     for pid, item in full.items():
         write_json(os.path.join(out, "v1", "products", f"{pid}.json"), item)
@@ -1121,6 +1128,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="folder with the pictures of the previous publication (v1/img)")
     ap.add_argument("--image-budget", type=int, default=int(os.environ.get("IMAGE_BUDGET", "150")),
                     help="already-made pictures to ask the website about again per run")
+    ap.add_argument("--banner-dir", default=os.environ.get("BANNER_DIR", ""),
+                    help="folder with banners.json and the slide pictures (default: banners/ of the repository)")
     ap.add_argument("--logo-dir", default=os.environ.get("LOGO_DIR", ""),
                     help="folder with the brand logos (default: brand-logos/ of the repository)")
     args = ap.parse_args(argv)
