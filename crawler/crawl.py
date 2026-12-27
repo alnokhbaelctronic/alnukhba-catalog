@@ -37,10 +37,12 @@ try:  # run as a script (python crawler/crawl.py) or imported by the tests
     from brands import brand_aliases, canonical_brand, detect_brand
     from brand_logos import publish_logos
     from banners import publish_banners
+    from pages import publish_pages
 except ImportError:  # pragma: no cover
     from crawler.brands import brand_aliases, canonical_brand, detect_brand
     from crawler.brand_logos import publish_logos
     from crawler.banners import publish_banners
+    from crawler.pages import publish_pages
 
 USER_AGENT = "AlNukhbaCatalogBot/1.0 (read-only catalogue sync for the store's own mobile app)"
 
@@ -1073,6 +1075,11 @@ def run(args: argparse.Namespace, log=print) -> int:
     for problem in slide_problems:
         log(f"  slide skipped: {problem}")
     log(f"{slide_count} home-screen slides published.")
+    # The app's public pages (privacy policy, account deletion) that Google Play asks an address for.
+    page_count, page_problems = publish_pages(out, getattr(args, "pages_dir", "") or None)
+    for problem in page_problems:
+        log(f"  page skipped: {problem}")
+    log(f"{page_count} public page files published.")
     write_json(os.path.join(out, "v1", "catalog.json"), catalog)
     for pid, item in full.items():
         write_json(os.path.join(out, "v1", "products", f"{pid}.json"), item)
@@ -1130,6 +1137,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="already-made pictures to ask the website about again per run")
     ap.add_argument("--banner-dir", default=os.environ.get("BANNER_DIR", ""),
                     help="folder with banners.json and the slide pictures (default: banners/ of the repository)")
+    ap.add_argument("--pages-dir", default=os.environ.get("PAGES_DIR", ""),
+                    help="folder with the public pages (default: pages/ of the repository)")
     ap.add_argument("--logo-dir", default=os.environ.get("LOGO_DIR", ""),
                     help="folder with the brand logos (default: brand-logos/ of the repository)")
     args = ap.parse_args(argv)
