@@ -260,3 +260,9 @@ def brand_aliases(display: str) -> List[str]:
     The display name itself is not repeated."""
     base = display.lower()
     return [a for a in _ALIASES_OF.get(display, []) if a.lower() != base]
+
+
+def brand_slug(name: str) -> str:
+    """The brand as a file name: lower case, letters and digits, any other run of characters becomes one
+    dash ("Green Lion" -> "green-lion", "TP-Link" -> "tp-link", "G.Skill" -> "g-skill")."""
+    return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
