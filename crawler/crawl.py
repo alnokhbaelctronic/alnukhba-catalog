@@ -37,10 +37,12 @@ try:  # run as a script (python crawler/crawl.py) or imported by the tests
     from brands import brand_aliases, canonical_brand, detect_brand
     from brand_logos import publish_logos
     from banners import publish_banners
+    from sanity import load_rules, split_publishable
 except ImportError:  # pragma: no cover
     from crawler.brands import brand_aliases, canonical_brand, detect_brand
     from crawler.brand_logos import publish_logos
     from crawler.banners import publish_banners
+    from crawler.sanity import load_rules, split_publishable
 
 USER_AGENT = "AlNukhbaCatalogBot/1.0 (read-only catalogue sync for the store's own mobile app)"
 
@@ -1061,8 +1063,13 @@ def run(args: argparse.Namespace, log=print) -> int:
         log(f"The website asked us to slow down ({e}). Stopping; the previous data stays online.")
         return 4
 
+    # Products that make no sense (a placeholder price, a price with a typing mistake) stay out of the app.
+    shown, hidden = split_publishable(cards, load_rules(getattr(args, "rules_file", "") or None))
+    for card, why in hidden:
+        log(f"  hidden from the app: {card.id} {card.name[:50]} - {why}")
+    log(f"{len(hidden)} products hidden from the app.")
     catalog, full = build_outputs(
-        site, cards, cat_of, brand_of, details, first_seen, bootstrap, time.time(),
+        site, shown, cat_of, brand_of, details, first_seen, bootstrap, time.time(),
         clean_images=clean_images, no_photo=no_photo,
     )
     out = args.out
@@ -1130,6 +1137,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="already-made pictures to ask the website about again per run")
     ap.add_argument("--banner-dir", default=os.environ.get("BANNER_DIR", ""),
                     help="folder with banners.json and the slide pictures (default: banners/ of the repository)")
+    ap.add_argument("--rules-file", default=os.environ.get("RULES_FILE", ""),
+                    help="products to keep out of the app (default: catalog_rules.json of the repository)")
     ap.add_argument("--logo-dir", default=os.environ.get("LOGO_DIR", ""),
                     help="folder with the brand logos (default: brand-logos/ of the repository)")
     args = ap.parse_args(argv)
