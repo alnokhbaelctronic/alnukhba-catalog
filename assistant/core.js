@@ -67,6 +67,8 @@ const Nukhba = (() => {
   const ALT = { speaker: ["headphone"], phone: ["iphone", "galaxy"], tablet: ["ipad"], massager: ["تدليك"], "تدليك": ["massager"], "مصباح": ["light", "كشاف"], "ميكروفون": ["mic"], "ترايبود": ["ثلاثي"], "مذربورد": ["ام"], "موسع": ["extender"], "تتبع": ["tracker", "tag"], "مقبس": ["لستريب"], "بروجكتر": ["بروجكتور", "projector"], "حلاقه": ["trimmer"], "ترمس": ["حراريه"], "مكتبي": ["aio", "ideacentre"] };
   // لهجة الزبون ← الاسم المكتوب في الموقع (تُطبّق على السؤال فقط)
   const SPOKEN = [
+    ["(شاحن|شواحن|راس شاحن|راس|فيشه|charger) (ال)?(ايفون|ايفن|ابل|iphone|apple)( \\d+)?( برو)?( ماكس)?(?! (لاسلكي|سياره|للسياره))", "محول طاقه ابل"], ["(شاحن|شواحن|راس شاحن|راس|فيشه|charger) (ال)?(سامسونج|سامسونق|سامسونغ|سمسونق|سمسونج|سامسنج|samsung|جالاكسي|galaxy)( (s|a|z) ?\\d+| \\d+)?( الترا| ultra| بلس)?(?! (لاسلكي|سياره|للسياره))", "محول سامسونج"],
+    ["(كابل|كيبل|سلك|وصله)( شحن)? (ال)?(ايفون|ايفن|ابل|iphone|apple) 1[5-9]( برو)?( ماكس)?", "كابل تايب سي"], ["(كابل|كيبل|سلك|وصله)( شحن)? (ال)?(ايفون|ايفن|ابل|iphone|apple)( \\d+)?( برو)?( ماكس)?", "كابل lightning"],
     ["(ماكينه|مكينه|اله|صانعه|مكنه|جهاز) (ال)?(قهوه|كوفي)|كوفي ميكر|coffee (maker|machine)", "صانع قهوه"],
     ["درون|درونز|drone|(طايره|طياره) (تصوير|درون|مسيره|بدون طيار)", "dji mini pro"],
     ["بخور", "مبخره"], ["فواحه|فواحات|ملطف جو|معطر هواء", "معطر جو"], ["دفايه|دفايات|صوبه|صوبا|هيتر", "مدفاه"],
@@ -228,7 +230,7 @@ const Nukhba = (() => {
     res.sort((a, b) => b.score - a.score || a.p.price - b.p.price);
     const best = res[0];
     const hits = best ? res.filter((r) => r.miss <= best.miss && (best.off || !r.off) && r.score > best.score - 0.45).slice(0, limit) : [];
-    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, kind, hits: hits.map((h) => view(h.p)) };
+    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, kind, acc: wantsAcc || terms.some((t) => WORN.has(t)), hits: hits.map((h) => view(h.p)) };
   }
 
   const money = (n) => { const [a, b] = String(Math.round(n * 100) / 100).split("."); return a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? "." + b : "") + " د.ل"; };

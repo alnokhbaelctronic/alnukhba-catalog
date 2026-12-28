@@ -67,6 +67,8 @@ const Nukhba = (() => {
   const ALT = { speaker: ["headphone"], phone: ["iphone", "galaxy"], tablet: ["ipad"], massager: ["تدليك"], "تدليك": ["massager"], "مصباح": ["light", "كشاف"], "ميكروفون": ["mic"], "ترايبود": ["ثلاثي"], "مذربورد": ["ام"], "موسع": ["extender"], "تتبع": ["tracker", "tag"], "مقبس": ["لستريب"], "بروجكتر": ["بروجكتور", "projector"], "حلاقه": ["trimmer"], "ترمس": ["حراريه"], "مكتبي": ["aio", "ideacentre"] };
   // لهجة الزبون ← الاسم المكتوب في الموقع (تُطبّق على السؤال فقط)
   const SPOKEN = [
+    ["(شاحن|شواحن|راس شاحن|راس|فيشه|charger) (ال)?(ايفون|ايفن|ابل|iphone|apple)( \\d+)?( برو)?( ماكس)?(?! (لاسلكي|سياره|للسياره))", "محول طاقه ابل"], ["(شاحن|شواحن|راس شاحن|راس|فيشه|charger) (ال)?(سامسونج|سامسونق|سامسونغ|سمسونق|سمسونج|سامسنج|samsung|جالاكسي|galaxy)( (s|a|z) ?\\d+| \\d+)?( الترا| ultra| بلس)?(?! (لاسلكي|سياره|للسياره))", "محول سامسونج"],
+    ["(كابل|كيبل|سلك|وصله)( شحن)? (ال)?(ايفون|ايفن|ابل|iphone|apple) 1[5-9]( برو)?( ماكس)?", "كابل تايب سي"], ["(كابل|كيبل|سلك|وصله)( شحن)? (ال)?(ايفون|ايفن|ابل|iphone|apple)( \\d+)?( برو)?( ماكس)?", "كابل lightning"],
     ["(ماكينه|مكينه|اله|صانعه|مكنه|جهاز) (ال)?(قهوه|كوفي)|كوفي ميكر|coffee (maker|machine)", "صانع قهوه"],
     ["درون|درونز|drone|(طايره|طياره) (تصوير|درون|مسيره|بدون طيار)", "dji mini pro"],
     ["بخور", "مبخره"], ["فواحه|فواحات|ملطف جو|معطر هواء", "معطر جو"], ["دفايه|دفايات|صوبه|صوبا|هيتر", "مدفاه"],
@@ -228,7 +230,7 @@ const Nukhba = (() => {
     res.sort((a, b) => b.score - a.score || a.p.price - b.p.price);
     const best = res[0];
     const hits = best ? res.filter((r) => r.miss <= best.miss && (best.off || !r.off) && r.score > best.score - 0.45).slice(0, limit) : [];
-    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, kind, hits: hits.map((h) => view(h.p)) };
+    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, kind, acc: wantsAcc || terms.some((t) => WORN.has(t)), hits: hits.map((h) => view(h.p)) };
   }
 
   const money = (n) => { const [a, b] = String(Math.round(n * 100) / 100).split("."); return a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? "." + b : "") + " د.ل"; };
@@ -309,6 +311,8 @@ const Brain = (() => {
     ship: "نوصّل داخل طبرق وإلى باقي المدن. ما مدينتك؟",
     more: "هل تحب أن أعرض عليك منتجاً أو أجهّز طلبك؟",
     unclear: "لم أفهم طلبك تماماً، أو أنه غير موجود عندنا. اكتب لي اسم الجهاز أو نوعه، مثل: آيفون 17 أو سماعة لاسلكية، أو اسأل الموظف عبر واتساب.",
+    sell: "نبيع الهواتف وملحقاتها، واللابتوب والكمبيوتر وقطعه، والبلايستيشن والألعاب، والسماعات والشواحن والساعات، والتلفزيونات والراوترات والطابعات، وأجهزة منزلية صغيرة.\nوعندنا خدمات الدفع الإلكتروني: شحن رصيد وشدات، وكروت وبطاقات واشتراكات.\nاكتب لي ما تبحث عنه وأعرضه عليك بسعره.",
+    pay: "نعم، خدمات الدفع الإلكتروني متوفرة عندنا: شحن رصيد، شدات وشحن ألعاب، كروت وبطاقات، واشتراكات.\nاكتب لي الخدمة التي تريدها، أو اضغط الزر ويكملها معك الموظف على واتساب.",
     none: "لم أجد هذا المنتج في متجرنا الآن. اكتب الاسم بطريقة أخرى، أو اسأل الموظف عبر واتساب ليبحث لك.",
     what: "ما المنتج الذي تبحث عنه؟ اكتب اسمه أو نوعه، مثل: آيفون 17، أو سماعة JBL.",
     deal: "الأسعار كما هي معروضة في الموقع، والخصم والتقسيط يقررهما الموظف. اضغط الزر واسأله مباشرة.",
@@ -405,6 +409,8 @@ const Brain = (() => {
   const REPAIR = /(صيانه|تصليح|نصلح|تصلحو|يصلح|اصلاح|فورمات|برمجه|سوفت ?وير|فك (شفره|قفل)|مقفل|(تحويل|نحول|تحولو) (فلوس|اموال|مبلغ))/;
   const SERVICE = { test: (f) => PAY.test(f) || REPAIR.test(f) };
   const PAYQ = /(تقبل|ندفع|ادفع|الدفع ب|طرق الدفع|نخلص)/; // «تقبلو فيزا؟» سؤال عن الدفع لا طلب خدمة
+  const SELL = /^(شن|شنو|شني|ايش|وش|ما|ماذا)( هو| هي)?( اللي)? ?(تبيعو|تبيعوا|تبيعون|عندكم|توفرو|توفروا|منتجاتكم|خدماتكم|المنتجات|الخدمات|متوفر)( عندكم| لديكم| بالضبط| من منتجات| من خدمات| اللي عندكم)*$/;
+  const PAYALL = /^(شن |شنو |ايش |ما |هل |عندكم |في |فيه |نبي |هي |تفاصيل )*(ال)?(خدمه|خدمات|طلب|عندكم)? ?(ال|لل|ب)?دفع (ال)?الكتروني(ه)?( اللي| عندكم| لديكم| المتوفره| متوفره)*$/;
   const HOME = /(ثلاج|مكيف|تكييف|غسال|فرن|ميكرويف|مايكرويف|سخان|مكنسه|خلاط|بوتاجاز|جلايه)/, FIELD = /(درون|طايره تصوير|ستارلينك|starlink|بروجكتر|بروجيكتر|جهاز عرض|طاقه شمسيه|انفرتر|انفيرتر|بطاري|هواوي|نوكيا|كاميرات مراقبه|جهاز)/;
   const DENY = /((لا|ما|مش|ليس|لسنا) ?(\S+ ){0,2}(نبيع|نوفر|نقدم|نقوم ب|نصلح|نشحن|نقدر نشحن|نقدرش نشحن|متوفر|عندنا|لدينا)|ما ?(نبيعوش|نوفروش|نصلحوش|عندناش)|غير متوفر|متخصص)/;
   const LEAD = /^(و?(ال)?سلام( عليكم)?( ورحم[ةه] الله)?( وبركاته)?|صباح الخير|مساء الخير|مرحبا|[اأ]هلا|لو سمحتو?|خوي|[اأ]خي|يا|هل|في|فيه|عندكم|عندكمش|عندك|تبيعو?ا?|توفرو?ا?|نب[يى]|نبو|[اأ]بي|[اأ]بغ[يى]|[اأ]ريد|نريد|محتاج|نحتاج|ندور|ندوّر|عل[ىي]|عن|نشري|نشتري|[اأ]شتري|بكم|قداش|كم|سعر|ممكن|توا)\s+/;
@@ -528,6 +534,8 @@ const Brain = (() => {
       const x = fields(text, st.step), parts = text.split(/[\n،,]+/).filter((y) => y.trim()).length;
       if ((x.name && x.city) || (x.phone && parts >= 3) || (st.step === "city" && x.city && cityIn(text) && words <= 3)) { put(st, x); return proceed(ix, st); }
     }
+    if (SELL.test(f)) return [{ ...txt(SAY.sell, talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }, ...resume(st)];
+    if (PAYALL.test(f)) { st.miss = ["pay", "خدمة دفع إلكتروني"]; return [{ ...txt(SAY.pay + late(now), seek(st.src, "pay", "")), cta: "أكمل على واتساب", ask: ["pay", "خدمة دفع إلكتروني"] }, ...resume(st)]; }
     if (sure) return null; // ما بعد هذا يفهمه الذكاء الاصطناعي أفضل
     if (RX.angry.test(f)) return [txt(SAY.sorry + late(now), talk(st.src))];
     const q = asks || !ordering;
@@ -689,6 +697,7 @@ action واحدة من:
         case "warranty": return [txt(shown.length === 1 ? `${shown[0].name}: منتج أصلي ورسمي. مدة ضمانه يؤكدها لك الموظف.` : SAY.warranty, talk(st.src, shown.length === 1 ? shown[0] : null)), ...resume(st)];
         case "staff": if (st.miss && !RX.angry.test(F(text))) return missing(st, "سعرها", now); return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
         case "missing": { // قبل أن نقول «ليس عندنا» نبحث بأنفسنا
+          if (searched?.acc && !searched.weak) return found(searched); // شاحن أو كابل من ماركة أخرى أفضل من «لا يوجد»
           if (["pay", "service", "other"].includes(a.kind) || searched) return missing(st, text, now, a);
           const names = [itemOf(String(a.item || "")) || body, ...(Array.isArray(a.alt) ? a.alt : []).slice(0, 4).map((x) => clean(x, 40)).filter(Boolean)];
           const r = find(ix, names[0]); if (r.hits.length && r.exact) return found(r);
@@ -700,6 +709,7 @@ action واحدة من:
         case "chat":
           // لا ينفي المساعد خدمة أو منتجاً من عنده: القرار للموظف
           if (say && DENY.test(F(say)) && (SERVICE.test(F(text)) || !shown.length)) return missing(st, text, now, a);
+          if (say && /(واتساب|موظف)/.test(say)) return st.miss ? missing(st, "سعرها", now) : [txt(say + late(now), talk(st.src)), ...resume(st)]; // ذكر الموظف يأتي معه زره
           if (say) return [txt(say), ...(ordering && !/[؟?]/.test(say) ? resume(st) : [])]; return searched ? found(searched) : null;
         default: return null;
       }
@@ -820,7 +830,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "f03f440" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "68893f1" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
