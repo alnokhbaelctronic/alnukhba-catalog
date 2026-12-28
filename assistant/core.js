@@ -65,6 +65,8 @@ const Nukhba = (() => {
   const PARTS = new Set(["ram", "ssd", "gpu", "cpu", "monitor", "keyboard", "mouse"]);
   // كلمة قريبة تُقبل إن لم توجد الأصلية (المتجر يسمّي مكبرات JBL «سماعة»)
   const ALT = { speaker: ["headphone"], phone: ["iphone", "galaxy"], tablet: ["ipad"] };
+  // كلمات تدل على نوع المنتج: معها لا تُسقط كلمة وصفية مجهولة («للرياضة»، «للبيت») النتائج كلها
+  const KIND = new Set("iphone ipad macbook playstation xbox nintendo controller headphone airpods speaker charger cable powerbank adapter case protector holder laptop pc monitor tv mouse keyboard ram ssd gpu cpu watch bag printer ink camera router flash tablet phone chair wheel generator massager fan cooler".split(" "));
   const COLORS = new Set(["black", "white", "blue", "grey", "red", "green", "purple", "gold", "silver", "pink", "orange"]);
 
   const syn = new Map();
@@ -167,6 +169,8 @@ const Nukhba = (() => {
       const n = Math.min(...(exp[i].length ? exp[i].map((v) => ix.df.get(v)) : [1]));
       return Math.log(1 + ix.N / n) * (COLORS.has(t) ? 0.35 : /\d/.test(t) ? 0.9 : 1);
     });
+    const known = weight.filter((_, i) => exp[i].length), kind = terms.some((t, i) => exp[i].length && KIND.has(t));
+    if (kind) terms.forEach((t, i) => { if (!exp[i].length && !/\d/.test(t)) weight[i] = Math.min(...known) * 0.3; });
     const alt = terms.map((t) => ALT[t] || []);
     const total = weight.reduce((a, b) => a + b, 0), wantsAcc = terms.some((t) => ACCESSORY.has(t)), wantsPart = !terms.includes("laptop") && terms.some((t) => PARTS.has(t));
     const res = [];
