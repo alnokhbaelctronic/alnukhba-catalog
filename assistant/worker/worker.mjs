@@ -325,7 +325,7 @@ const Brain = (() => {
     staff: /(موظف|انسان|بشري|اكلم حد|نكلم حد|كلموني|اتصلو|اتصال|رقمكم|رقم المحل|رقم الهاتف|رقم المتجر|واتساب|واتس)/,
     angry: /(مشكله|شكوي|خربان|خربت|عطلان|ما يخدمش|مايخدمش|لا يعمل|ما يشتغل|مايشتغل|استرجاع|ارجاع|نرجع|استبدال|نصب|غش|كذاب|زعلان|متضايق|سيء|سيئه)/,
     location: /(وين (موقع|مكان|المحل|محل|المتجر|انتم|انتو|عنوان)|اين (موقع|مكان|المحل|محل|المتجر|انتم|يقع)|موقعكم|عنوانكم|مكانكم|محلكم وين|وينكم|الموقع والدوام|الدوام|دوامكم|تفتحو|تسكرو|يوم الجمعه|متي تفتح|متي تسكر|متي تغلق|ساعات العمل|فاتحين|مفتوحين|الخريطه|لوكيشن|location)/,
-    deal: /(خصم|تخفيض|تخفض|راعينا|راعونا|نقصلي|اخر سعر|سعر نهائي|بالجمله|جمله|تقسيط|اقساط|بالقسط)/,
+    deal: /((تنزل|نزل|تنقص|نقص|تخفف|خفف)\S*( \S+){0,3} (السعر|سعر|سعره|سعرها|شويه|شوي|دينار|الثمن)|خصم|تخفيض|تخفض|راعينا|راعونا|نقصلي|اخر سعر|سعر نهائي|بالجمله|جمله|تقسيط|اقساط|بالقسط)/,
     payment: /(طرق الدفع|طريقه الدفع|كيف (ادفع|ندفع|الدفع)|الدفع|ندفع|تحويل مصرفي|حواله|بطاقه مصرفيه|صكوك|usdt)/,
     warranty: /(ضمان|كفاله|اصلي(ه)?$|اصلي(ه)? (ولا|او|ام)|هل .*اصلي|مضمون)/,
     ship: /(توصيل|توصلو|توصل|الشحن|شحن الي|شحن ل|تشحن)/,
@@ -707,6 +707,7 @@ action واحدة من:
           searched = { hits: more.slice(0, 3), terms: [], exact: false, weak: a }; cand = more.slice(0, 8); continue;
         }
         case "chat":
+          if (RX.deal.test(F(text))) return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
           // لا ينفي المساعد خدمة أو منتجاً من عنده: القرار للموظف
           if (say && DENY.test(F(say)) && (SERVICE.test(F(text)) || !shown.length)) return missing(st, text, now, a);
           if (say && /(واتساب|موظف)/.test(say)) return st.miss ? missing(st, "سعرها", now) : [txt(say + late(now), talk(st.src)), ...resume(st)]; // ذكر الموظف يأتي معه زره
@@ -830,7 +831,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "234c839" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "c82832c" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
