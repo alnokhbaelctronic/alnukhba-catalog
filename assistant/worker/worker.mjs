@@ -669,7 +669,7 @@ function plain(origin, r, before) { // تيك توك: لا أزرار روابط
   return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
 }
 
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+const json = (o, status = 200, by = "") => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(by ? { "x-by": by } : {}) } });
 const busy = (id) => { const now = Date.now(), a = (seen.get(id) || []).filter((t) => now - t < 60e3); a.push(now); seen.set(id, a); if (seen.size > 2000) seen.clear(); return a.length > 15; };
 
 export default {
@@ -688,7 +688,7 @@ export default {
       const ix = await load(), before = dec(b.custom_fields?.[FIELD] ?? b[FIELD]);
       // الذكاء الاصطناعي لزبائن صفحتنا فقط، حتى لا يستهلك أحد الحصة المجانية
       const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env) : null, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
-      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r));
+      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r), 200, r.by || "rules");
     } catch (e) {
       console.log("error", String(e?.message || e).slice(0, 120));
       const text = "أهلاً بك في النخبة للإلكترونات. تعذّر عليّ البحث الآن، والموظف يخدمك على واتساب.", link = "https://wa.me/" + Nukhba.CONFIG.whatsapp;
