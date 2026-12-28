@@ -11,7 +11,7 @@ const Advisor = (() => {
   function budgetIn(text) {
     const f = " " + F(text).replace(/(\d)[,،٬](?=\d{3})/g, "$1").replace(/([\u0621-\u064a])(\d)/g, "$1 $2").replace(/[^a-z0-9\u0621-\u064a. ]+/g, " ").replace(/\s+/g, " ") + " ";
     const half = / (الاف|الف|الفين) (و ?نص|و ?خمسميه)/.test(f) ? 500 : 0; let m;
-    if ((m = / (\d{1,3}(?:\.\d)?) ?(الف|الاف|k) /.exec(f))) return Math.round(+m[1] * 1000) + half;
+    if ((m = / (?![1248] ?k )(\d{1,3}(?:\.\d)?) ?(الف|الاف|k) /.exec(f))) return Math.round(+m[1] * 1000) + half;
     if (/ الفين /.test(f)) return 2000 + half;
     if ((m = new RegExp(` (${Object.keys(NUM).filter((k) => k !== "الف").join("|")}) (الاف|الف) `).exec(f))) return NUM[m[1]] * 1000 + half;
     for (const x of f.matchAll(/ (\S+ )?(\d{3,6}) (\S+)?/g)) {
@@ -218,5 +218,5 @@ const Advisor = (() => {
 
   const labelOf = (p) => { const x = part({ p }); return x && LABEL[x.t] ? `${LABEL[x.t]}: ${x.title || short(p)}` : short(p); };
 
-  return { type, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
+  return { type, TYPE, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
 })();
