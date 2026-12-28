@@ -6,8 +6,8 @@
 // لا تكتب شيئاً في Odoo أو الموقع. لا تحفظ محادثات ولا بيانات زبائن: حالة المحادثة تعود إلى ManyChat مع كل رد.
 const DATA = "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/";
 const PAGE = "445327882007619", FIELD = "nukhba_state", TTL = 10 * 60e3;
-const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3-30b-a3b-fp8"];
-const HEDGE = 2600;
+const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash"];
+const HEDGE = 2000, LIMIT = 6800; // ManyChat ينتظر 10 ثوانٍ على الأكثر
 const SOURCE = { facebook: "فيسبوك", instagram: "إنستغرام", tiktok: "تيك توك" };
 let cache = null; const seen = new Map();
 
@@ -27,16 +27,16 @@ const dec = (t) => { try { const b = atob(String(t).replace(/-/g, "+").replace(/
 
 const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
 // النموذج الأول، وإن تأخر أو تعطل يعمل الثاني معه، ونأخذ أول جواب سليم
-const ai = (env, used) => env?.AI && (async ({ system, messages, budget }) => {
+const ai = (env, used, models = MODELS) => env?.AI && (async ({ system, messages, budget }) => {
   if (budget < 1200) throw new Error("no time");
   const ask = async (model) => {
       const r = await env.AI.run(model, { messages: [{ role: "system", content: system }, ...messages], max_completion_tokens: 350, max_tokens: 350, temperature: 0.3, response_format: { type: "json_object" }, chat_template_kwargs: { enable_thinking: false } });
       const c = r?.response ?? r?.choices?.[0]?.message?.content; if (!c) throw new Error("empty " + model); used.push(model.split("/")[2].slice(0, 5)); return c;
   };
   let go; const late = new Promise((r) => { go = r; setTimeout(r, Math.min(HEDGE, budget / 2)); });
-  const first = ask(MODELS[0]); first.catch(() => go());
+  const first = ask(models[0]); first.catch(() => go());
   let won = false; first.then(() => { won = true; }, () => {});
-  return Promise.race([Promise.any([first, late.then(() => { if (won) throw new Error("done"); return ask(MODELS[1]); })]), wait(budget)]);
+  return Promise.race([Promise.any([first, late.then(() => { if (won) throw new Error("done"); return ask(models[1]); })]), wait(budget)]);
 });
 
 const split = (t, n) => { const out = []; while (t.length > n) { let k = t.lastIndexOf("\n", n); if (k < n / 3) k = t.lastIndexOf(" ", n); if (k < n / 3) k = n; out.push(t.slice(0, k).trim()); t = t.slice(k).trim(); } if (t) out.push(t); return out; };
@@ -93,7 +93,7 @@ export default {
       const ix = await load(), before = dec(b.custom_fields?.[FIELD] ?? b[FIELD]);
       // الذكاء الاصطناعي لزبائن صفحتنا فقط، حتى لا يستهلك أحد الحصة المجانية
       const used = [];
-      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used) : null, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
+      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used, url.searchParams.get("m") === "2" ? [...MODELS].reverse() : MODELS) : null, limit: LIMIT, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
       return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r), 200, [r.by, ...used].join(" "));
     } catch (e) {
       console.log("error", String(e?.message || e).slice(0, 120));
