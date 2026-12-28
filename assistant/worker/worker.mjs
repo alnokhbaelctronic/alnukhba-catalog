@@ -513,7 +513,7 @@ const Brain = (() => {
     }
     if (st.hits?.length > 1 && RX.want.test(f) && words <= 3) return [txt("أي منتج تقصد؟ اكتب رقمه.")];
     const r = find(ix, text);
-    if (!r.terms.length) return [txt(SAY.what)];
+    if (!r.terms.length) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
     if (!r.hits.length) return r.terms.some((t) => ix.df.has(t)) || HOME.test(f) || FIELD.test(f) ? missing(st, text, now) : [{ ...txt(SAY.unclear + late(now), talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }];
     return promo(st, showHits(st, r.hits, lead(r), miss(r, text)));
   }
@@ -777,7 +777,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "05d456e" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "ec16f06" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;

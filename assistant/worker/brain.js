@@ -244,7 +244,7 @@ const Brain = (() => {
     }
     if (st.hits?.length > 1 && RX.want.test(f) && words <= 3) return [txt("أي منتج تقصد؟ اكتب رقمه.")];
     const r = find(ix, text);
-    if (!r.terms.length) return [txt(SAY.what)];
+    if (!r.terms.length) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
     if (!r.hits.length) return r.terms.some((t) => ix.df.has(t)) || HOME.test(f) || FIELD.test(f) ? missing(st, text, now) : [{ ...txt(SAY.unclear + late(now), talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }];
     return promo(st, showHits(st, r.hits, lead(r), miss(r, text)));
   }
