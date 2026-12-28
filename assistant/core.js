@@ -64,7 +64,29 @@ const Nukhba = (() => {
   const WORN = new Set(["headphone", "airpods", "speaker", "watch"]), DEVICE = ["iphone", "ipad", "macbook", "galaxy", "playstation", "xbox", "nintendo"];
   const PARTS = new Set(["ram", "ssd", "gpu", "cpu", "monitor", "keyboard", "mouse"]);
   // كلمة قريبة تُقبل إن لم توجد الأصلية (المتجر يسمّي مكبرات JBL «سماعة»)
-  const ALT = { speaker: ["headphone"], phone: ["iphone", "galaxy"], tablet: ["ipad"] };
+  const ALT = { speaker: ["headphone"], phone: ["iphone", "galaxy"], tablet: ["ipad"], massager: ["تدليك"], "تدليك": ["massager"], "مصباح": ["light", "كشاف"], "ميكروفون": ["mic"], "ترايبود": ["ثلاثي"], "مذربورد": ["ام"], "موسع": ["extender"], "تتبع": ["tracker", "tag"], "مقبس": ["لستريب"], "بروجكتر": ["بروجكتور", "projector"], "حلاقه": ["trimmer"], "ترمس": ["حراريه"], "مكتبي": ["aio", "ideacentre"] };
+  // لهجة الزبون ← الاسم المكتوب في الموقع (تُطبّق على السؤال فقط)
+  const SPOKEN = [
+    ["(ماكينه|مكينه|اله|صانعه|مكنه|جهاز) (ال)?(قهوه|كوفي)|كوفي ميكر|coffee (maker|machine)", "صانع قهوه"],
+    ["درون|درونز|drone|(طايره|طياره) (تصوير|درون|مسيره|بدون طيار)", "dji mini pro"],
+    ["بخور", "مبخره"], ["فواحه|فواحات|ملطف جو|معطر هواء", "معطر جو"], ["دفايه|دفايات|صوبه|صوبا|هيتر", "مدفاه"],
+    ["كيتل|(غلايه|ابريق|براد) (ميه|ماء|مويه|شاي|كهربايي|كهرباييه|كهرباء)", "غلايه"], ["مطاره( ميه| ماء)?|حافظه (ميه|ماء)|زمزميه|ترموس|قاروره (ميه|ماء)", "ترمس"],
+    ["(مسدس|جهاز|ماكينه|مكينه|فرد) (مساج|تدليك|مسج)", "تدليك"], ["لمبه|لمبات|اباجوره|ابجوره|لمبه مكتب", "مصباح"],
+    ["مايك|مايكات|مايكروفون|مايكرفون|لاقط صوت|(تسجيل|مسجل) صوت|microphone", "ميكروفون"], ["(ستاند|حامل) (تصوير|كاميرا)|تراي بود|tripod", "ترايبود"], ["(رينق|رنق|رينج|ring) (لايت|light)", "حلقه اضاءه"],
+    ["يو بي اس|يوبي اس", "ups"], ["(باور|بور) (سبلاي|سبلي)|power supply|psu", "مزود طاقه"],
+    ["(بورده|مازربورد|ماذربورد|مذر بورد|ماذر بورد|مذر|motherboard|لوحه (ال)?ام)( كمبيوتر| بي سي| pc)?", "مذربورد"],
+    ["تبريد مايي|(واتر|water) (كولر|cooler)|كولر مايي", "مبرد معالج مايي"], ["كولر( معالج| بروسيسور| سي بي يو)?", "مبرد معالج"], ["هيدست|هيد ست|هيد سيت|هيدسيت", "سماعه العاب"],
+    ["(سماعه|سماعات|سبيكر|مكبر) (كبيره|كبير|حفلات|دي جي|افراح)", "jbl partybox"], ["(مقوي|معزز|موسع|ريبيتر|repeater)( (ال)?(واي فاي|wifi|شبكه|انترنت|نت|اشاره|راوتر|نطاق))?", "موسع"],
+    ["(اكسس|اكسز|اكسيس|access) (بوينت|point)", "نقطه وصول"], ["(سويتش|سوتش) (شبكه|نت|انترنت|منافذ)", "switch منافذ"],
+    ["(كارت|كرت|بطاقه|رقاقه) (ميموري|ذاكره|مموري|sd)|(ميموري|memory) (كارد|card)", "بطاقه ذاكره sandisk"], ["برنتر|برينتر", "طابعه"], ["سكانر|سكنر|scanner", "ماسح"],
+    ["(عداده|عداد|حاسبه|(ماكينه|مكينه|جهاز) عد) (ال)?(فلوس|نقود|عملات|عمله)", "ماكينه عد نقود"], ["نظارات? (vr|في ار|(ال)?واقع (ال)?افتراضي|افتراضيه|ميتا)|نظاره (vr|في ار|(ال)?واقع (ال)?افتراضي|افتراضيه|ميتا)|vr", "meta quest"],
+    ["(لعبه )?(فيفا|fifa)( \\d+)?", "لعبه fc"], ["كول (اوف|اف) ديوتي", "call duty"], ["ماين ?كرافت", "minecraft"], ["جي تي اي|قراند|جراند", "gta"], ["اساسن\\S*", "assassin"],
+    ["(كمبيوتر|كومبيوتر|حاسوب|جهاز) (مكتبي|ثابت)|تجميعه( كمبيوتر)?", "جهاز مكتبي"], ["شاشه (ال)?(كمبيوتر|كومبيوتر|قيمنق|جيمنج|بي سي|pc)", "شاشه"], ["شاشه (ال)?(تلفزيون|تلفاز|سمارت)", "تلفزيون"], ["(تي في|اندرويد|سمارت|tv) (بوكس|box)|رسيفر|ريسيفر", "بث tv"], ["وصله (ال)?(تلفزيون|شاشه)", "كابل hdmi"],
+    ["مخده|مخدات", "وساده"], ["اير ?(تاق|تاج|تاغ)|airtag|air tag", "تتبع"], ["(توصيله|مشترك|سده|وصله|توزيعه) (ال)?كهرباء|مشترك", "مقبس كهرباء"],
+    ["عارض ضويي|بروجكتور|بروجيكتر|بروجيكتور|داتا شو|projector", "بروجكتر"], ["(جو|قو|غو) برو|جوبرو", "gopro"], ["كيس (ال)?(لابتوب|لاب)", "جراب لابتوب"],
+    ["(انتي|مضاد|برنامج) (فايروس|فيروسات|فيروس|حمايه)|كاسبر\\S*", "kaspersky"], ["(ويب|web) (كام|cam)|كاميرا كمبيوتر", "كاميرا ويب"], ["خفاق|كوب خلط", "كوب تحريك"], ["(سمارت|smart) (ووتش|واتش|ووتس)", "watch"], ["لزقه( شاشه)?|لزقات", "واقي شاشه"], ["موس", "ماوس"],
+  ].map(([a, b]) => [new RegExp(`(^| )(?:ال|لل|بال)?(?:${a})(?= |$)`, "g"), " " + b]);
+  const spoken = (f) => { let t = " " + f.replace(/[^a-z0-9\u0621-\u064a.]+/g, " ").trim(); for (const [a, b] of SPOKEN) t = t.replace(a, b); return t; };
   // كلمات تدل على نوع المنتج: معها لا تُسقط كلمة وصفية مجهولة («للرياضة»، «للبيت») النتائج كلها
   const KIND = new Set("iphone ipad macbook playstation xbox nintendo controller headphone airpods speaker charger cable powerbank adapter case protector holder laptop pc monitor tv mouse keyboard ram ssd gpu cpu watch bag printer ink camera router flash tablet phone chair wheel generator massager fan cooler".split(" "));
   const COLORS = new Set(["black", "white", "blue", "grey", "red", "green", "purple", "gold", "silver", "pink", "orange"]);
@@ -149,8 +171,9 @@ const Nukhba = (() => {
   function parse(q) {
     const f = fold(q); let max = null;
     const m = /(?:تحت|اقل من|ارخص من|حدود|ميزانيه|ميزانيتي|لحد|under|below)\s*(?:ال)?\s*(\d{2,6})/.exec(f);
-    let text = q;
+    let text = f;
     if (m) { max = +m[1]; text = f.replace(m[0], " "); }
+    text = spoken(text);
     const out = [];
     for (const t of tokens(text)) { if (STOP.has(t)) continue; const s = stem(t); if (!STOP.has(s) && !out.includes(s)) out.push(s); }
     const drop = out.includes("ink") ? "printer" : null; // «حبر طابعة» = الحبر لا الطابعة
@@ -176,7 +199,10 @@ const Nukhba = (() => {
       return Math.log(1 + ix.N / n) * (COLORS.has(t) ? 0.35 : /\d/.test(t) ? 0.9 : 1);
     });
     const known = weight.filter((_, i) => exp[i].length), kind = terms.some((t, i) => exp[i].length && KIND.has(t));
-    if (kind) terms.forEach((t, i) => { if (!exp[i].length && !/\d/.test(t)) weight[i] = Math.min(...known) * 0.3; });
+    if (kind) { // نوع المنتج أهم من وصفه: «لوحة مفاتيح عربي»
+      const main = Math.max(...weight.filter((_, i) => exp[i].length && KIND.has(terms[i])));
+      terms.forEach((t, i) => { if (KIND.has(t) || /\d/.test(t)) return; weight[i] = exp[i].length ? Math.min(weight[i], main * 0.7) : Math.min(...known) * 0.3; });
+    }
     const alt = terms.map((t) => ALT[t] || []);
     const total = weight.reduce((a, b) => a + b, 0), wantsAcc = terms.some((t) => ACCESSORY.has(t)), wantsPart = !terms.includes("laptop") && terms.some((t) => PARTS.has(t));
     const res = [], words = terms.some((t) => !/^\d/.test(t));
@@ -202,7 +228,7 @@ const Nukhba = (() => {
     res.sort((a, b) => b.score - a.score || a.p.price - b.p.price);
     const best = res[0];
     const hits = best ? res.filter((r) => r.miss <= best.miss && (best.off || !r.off) && r.score > best.score - 0.45).slice(0, limit) : [];
-    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, hits: hits.map((h) => view(h.p)) };
+    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, kind, hits: hits.map((h) => view(h.p)) };
   }
 
   const money = (n) => { const [a, b] = String(Math.round(n * 100) / 100).split("."); return a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? "." + b : "") + " د.ل"; };

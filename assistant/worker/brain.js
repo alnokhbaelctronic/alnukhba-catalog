@@ -156,7 +156,7 @@ const Brain = (() => {
       if (ok.length) return { ...all, max: r.max, over: r.max, hits: ok };
     }
     if (r.hits.length && r.exact && !r.hits.some((h) => h.available)) {
-      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near ? N.search(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
+      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near && r.kind ? N.search(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
       if (alt.length) return { ...r, hits: [r.hits[0], ...alt.slice(0, 2)], out: true };
       return { ...r, out: true };
     }
@@ -236,6 +236,7 @@ const Brain = (() => {
     if (q && RX.payment.test(f)) return [txt(SAY.payment), ...resume(st)];
     if (q && RX.warranty.test(f)) return [txt(SAY.warranty, talk(st.src)), ...resume(st)];
     if (st.step === "ship" || (q && RX.ship.test(f) && !/شاحن/.test(f))) { const c = cityIn(text) || (st.step === "ship" ? clean(text, 40) : ""); if (c) return [shipTo(ix, st, c), ...resume(st)]; if (!ordering) st.step = "ship"; return [txt(SAY.ship)]; }
+    if (q && RX.staff.test(f) && st.miss) return missing(st, "سعرها", now);
     if (q && RX.staff.test(f)) return [txt(SAY.staff + late(now), talk(st.src))];
     if (ordering || st.step === "confirm") {
       const got = put(st, fields(text, ordering ? st.step : ""));
@@ -286,7 +287,7 @@ action واحدة من:
 - "search": المنتجات أدناه لا تناسب الطلب، فابحث بكلمات أخرى. أضف "query" (نوع المنتج والماركة والموديل فقط، بلا صفات مثل ممتاز ورخيص)، و"max" إن ذكر ميزانية. للطلبات العامة اختر أنت نوعاً واحداً محبوباً، مثل: "ساعة ذكية" أو "سماعات لاسلكية" أو "مكبر صوت" هدية للكبار، و"سماعة العاب" أو "ماوس العاب" لمن يحب الألعاب، و"لابتوب" للدراسة.
 - "missing": يريد شيئاً ليس في «المنتجات». أضف "item" اسم ما يريده من كلامه بلا أفعال (مثل: "تصليح شاشة ايفون")، و"kind":
   "service" لخدمة يتمها موظف: شحن رصيد، شدات وبطاقات ألعاب، ايتونز وقوقل بلاي، بطاقات فيزا وماستركارد، دفع إلكتروني، اشتراكات، صيانة وبرمجة.
-  "product" لجهاز أو ملحق ليس عندنا. أضف "section" الأقرب: electronics, gaming, smart, accessories, audio, home, bags, care, outdoor.
+  "product" لجهاز أو ملحق ليس عندنا. أضف "alt": [3 أسماء أخرى للشيء نفسه بالعربية والإنجليزية]، و"section" الأقرب: electronics, gaming, smart, accessories, audio, home, bags, care, outdoor.
   "other" لشيء بعيد عن الإلكترونيات مثل سيارة أو ملابس.
   أما «تقبلوا فيزا؟» فسؤال عن الدفع: payment.
 - "pick": الزبون قرر شراء منتج محدد. أضف "id".
@@ -303,7 +304,7 @@ action واحدة من:
 الزبون: "نبي هدية لولدي يحب الالعاب في حدود 200" ← {"action":"search","query":"سماعة العاب","max":200,"reply":""}
 الزبون: "شن عندكم سماعات باهيات للرياضة" ← {"action":"show","ids":[أرقام من المنتجات],"reply":"أكيد، هذه سماعات لاسلكية متوفرة عندنا."}
 الزبون: "انا احمد من بنغازي 0912345678" ← {"action":"info","name":"احمد","city":"بنغازي","phone":"0912345678","reply":""}
-الزبون: "عندكم ثلاجات؟" ← {"action":"missing","kind":"product","item":"ثلاجات","section":"home"}
+الزبون: "عندكم ثلاجات؟" ← {"action":"missing","kind":"product","item":"ثلاجات","alt":["ثلاجة","براد","refrigerator"],"section":"home"}
 الزبون: "نبي نشحن شدات ببجي" ← {"action":"missing","kind":"service","item":"شدات ببجي"}
 الزبون: "غالي شوية" ← {"action":"chat","reply":"أفهمك. قل لي الميزانية التي تناسبك وأبحث لك عن بديل متوفر."}`;
 
@@ -348,14 +349,15 @@ action واحدة من:
     let searched = null;
     for (let k = 0; k < 2; k++) {
       const a = readJSON(await llm({ system: SYSTEM + "\n\n---\n" + brief(ix, st, cand, now) + (searched ? "\n\nهذه نتائج بحثك. اختر show بما يناسب طلبه فعلاً، أو missing إن لم يكن فيها ما طلبه. لا تختر search مرة أخرى." : ""), messages: [...hist, { role: "user", content: text }], budget: limit - (Date.now() - t0) }));
-      const found = (r) => promo(st, showHits(st, r.hits, lead(r), miss(r, text)));
+      const found = (r) => (r.weak ? missing(st, text, now, r.weak) : promo(st, showHits(st, r.hits, lead(r), miss(r, text))));
       if (!a || typeof a.action !== "string") return searched ? found(searched) : null;
       const facts = brief(ix, st, cand, now), say = safe(a.reply, text + " " + facts, facts);
       switch (a.action) {
         case "show": {
           const hits = (Array.isArray(a.ids) ? a.ids : [a.ids]).map((id) => cand.find((h) => h.id === +id)).filter(Boolean).slice(0, 3);
           if (!hits.length) return searched ? found(searched) : null;
-          return promo(st, showHits(st, hits, say || (hits.some((h) => h.available) ? "هذا ما يناسبك من متجرنا:" : "وجدته، لكن كميته نفدت الآن:"), searched ? miss(searched, text) : ""));
+          if (!hits.some((h) => h.available)) { const o = find(ix, body); return found(o.out && o.hits.some((h) => hits.some((x) => x.id === h.id)) ? o : { hits, out: true, terms: [] }); } // نفد: نقولها كما هي ومعها بديل
+          return promo(st, showHits(st, hits, say || (hits.some((h) => h.available) ? "هذا ما يناسبك من متجرنا:" : "وجدته، لكن كميته نفدت الآن:"), searched && !searched.weak ? miss(searched, text) : ""));
         }
         case "search": {
           if (searched) return found(searched);
@@ -380,10 +382,15 @@ action واحدة من:
         case "payment": return [txt(SAY.payment), ...resume(st)];
         case "deal": return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
         case "warranty": return [txt(shown.length === 1 ? `${shown[0].name}: منتج أصلي ورسمي. مدة ضمانه يؤكدها لك الموظف.` : SAY.warranty, talk(st.src, shown.length === 1 ? shown[0] : null)), ...resume(st)];
-        case "staff": return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
+        case "staff": if (st.miss && !RX.angry.test(F(text))) return missing(st, "سعرها", now); return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
         case "missing": { // قبل أن نقول «ليس عندنا» نبحث بأنفسنا
-          const r = a.kind === "service" || a.kind === "other" || searched ? { hits: [] } : find(ix, itemOf(String(a.item || "")) || body);
-          return r.hits.length && r.exact ? found(r) : missing(st, text, now, a);
+          if (a.kind === "service" || a.kind === "other" || searched) return missing(st, text, now, a);
+          const names = [itemOf(String(a.item || "")) || body, ...(Array.isArray(a.alt) ? a.alt : []).slice(0, 4).map((x) => clean(x, 40)).filter(Boolean)];
+          const r = find(ix, names[0]); if (r.hits.length && r.exact) return found(r);
+          const seen = new Set(cand.map((h) => h.id)), more = []; // بأسماء أخرى للمنتج نفسه
+          for (const n of names) for (const h of N.search(ix, n, 4).hits) if (!seen.has(h.id)) { seen.add(h.id); more.push(h); }
+          if (!more.length || Date.now() - t0 > limit * 0.55) return missing(st, text, now, a);
+          searched = { hits: more.slice(0, 3), terms: [], exact: false, weak: a }; cand = more.slice(0, 8); continue;
         }
         case "chat":
           // لا ينفي المساعد خدمة أو منتجاً من عنده: القرار للموظف
