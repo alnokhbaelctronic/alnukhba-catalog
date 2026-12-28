@@ -317,10 +317,11 @@ const Brain = (() => {
     const f = " " + F(text).replace(/[^a-z0-9\u0621-\u064a ]+/g, " ").replace(/\s+/g, " ") + " ";
     let hi = "", rest = f;
     const cut = (rx) => { rest = rest.replace(rx, " "); };
-    if (/ (ال)?سلام /.test(f)) { hi = "وعليكم السلام ورحمة الله وبركاته"; cut(/ (و)?(ال)?سلام( عليكم)?( ورحمه الله)?( تعالي)?( وبركاته| و بركاته)? /); }
-    else if (/ صباح (ال)?(خير|نور|ورد)/.test(f)) { hi = "صباح النور"; cut(/ صباح (ال)?\S+/); }
-    else if (/ مساء (ال)?(خير|نور|ورد)/.test(f)) { hi = "مساء النور"; cut(/ مساء (ال)?\S+/); }
-    else if (/ (مرحبا|مرحبتين|اهلا|اهلين|هلا|هاي|hi|hello|hey|salam) /.test(f)) { hi = "مرحباً بك"; cut(/ (مرحبا|مرحبتين|اهلا وسهلا|اهلا|اهلين|هلا|هاي|hi|hello|hey|salam)( بيك| بك| بكم)? /); }
+    const start = "^ (?:يا |و|الو )?"; // التحية في أول الرسالة، حتى لا يُحسب «حي السلام» تحية
+    if (/ (ال)?سلام عليكم /.test(f) || new RegExp(start + "(ال)?سلام ").test(f)) { hi = "وعليكم السلام ورحمة الله وبركاته"; cut(/ (و)?(ال)?سلام( عليكم)?( ورحمه الله)?( تعالي)?( وبركاته| و بركاته)? /); }
+    else if (/^ (يا )?صباح (ال)?(خير|نور|ورد)/.test(f)) { hi = "صباح النور"; cut(/ صباح (ال)?\S+/); }
+    else if (/^ (يا )?مساء (ال)?(خير|نور|ورد)/.test(f)) { hi = "مساء النور"; cut(/ مساء (ال)?\S+/); }
+    else if (/^ (يا )?(مرحبا|مرحبتين|اهلا|اهلين|هلا|هاي|hi|hello|hey|salam) /.test(f)) { hi = "مرحباً بك"; cut(/ (مرحبا|مرحبتين|اهلا وسهلا|اهلا|اهلين|هلا|هاي|hi|hello|hey|salam)( بيك| بك| بكم)? /); }
     const how = / (كيف (حالك|حالكم|الحال|امورك)|كيفك|كيفكم|شن (حالك|الجو|احوالك)|شنو حالك|شخبارك|كيف الصحه) /;
     if (how.test(rest)) { if (!hi) hi = "أهلاً بك"; hi += "، شكراً لسؤالك"; cut(how); }
     if (/شكراً لسؤالك/.test(hi)) cut(/ (اليوم|توا|معاك|معاكم|انت|انتم|انتو)(?= )/g);
@@ -606,7 +607,7 @@ action واحدة من:
     let st = state && typeof state === "object" ? JSON.parse(JSON.stringify(state)) : {};
     if (st.at && now - st.at > 24 * 3600e3) st = { app: st.app, o: st.o ? { name: st.o.name, phone: st.o.phone, city: st.o.city, address: st.o.address } : undefined, known: 1 };
     st.at = now; st.src = opt.source || st.src || "غير محدد"; st.h = st.h || [];
-    const first = !st.h.length, g = greet(text); let out = null, by = "rules";
+    const first = !st.h.length, before = st.step, g = greet(text); let out = null, by = "rules";
     if (!text) out = [txt("وصلني ملف أو ملصق ولا أستطيع قراءته. اكتب لي اسم المنتج أو سؤالك.")];
     else if (g.only) out = [txt(!first ? `${g.hi}. تفضل، كيف أساعدك؟` : /^مرحبا/.test(F(g.hi)) ? SAY.hello.replace("أهلاً بك", "مرحباً بك") : `${g.hi}، ${SAY.hello}`), ...resume(st)];
     else {
@@ -614,7 +615,7 @@ action واحدة من:
       out = rules(ix, st, body, now, !!opt.llm);
       if (!out && opt.llm) { const keep = JSON.stringify(st); try { out = await smart(ix, st, text, body, now, opt.llm, t0, opt.limit || 8200); by = "ai"; } catch (e) { out = null; if (opt.onError) opt.onError(e); } if (!out) st = JSON.parse(keep); }
       if (!out) { out = rules(ix, st, body, now, false); by = "rules"; }
-      if (g.hi && out[0].text && !/^(وعليكم|صباح|مساء|مرحبا|أهلا|اهلا)/.test(F(out[0].text).replace(/^و?عليكم/, "وعليكم"))) out[0] = { ...out[0], text: `${g.hi}.\n${out[0].text}` };
+      if (g.hi && !ORDER.includes(before) && out[0].text && !/^(وعليكم|صباح|مساء|مرحبا|أهلا|اهلا)/.test(F(out[0].text).replace(/^و?عليكم/, "وعليكم"))) out[0] = { ...out[0], text: `${g.hi}.\n${out[0].text}` };
     }
     st.h.push(["c", text.slice(0, 160)], ["a", out.map((m) => (m.t === "cards" ? "[عرضت: " + list(m.hits) + "]" : m.text)).join("\n").slice(0, 260)]);
     st.h = st.h.slice(-8);
@@ -705,7 +706,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "df3fc49" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "d2db492" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
