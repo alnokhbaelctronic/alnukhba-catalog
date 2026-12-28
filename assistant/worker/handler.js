@@ -1,6 +1,7 @@
 // ---- خدمة المساعد (Cloudflare Worker) ----
 // POST /mc?channel=facebook|instagram  ← ManyChat Dynamic Block (نصوص وبطاقات منتجات وأزرار)
 // POST /text?channel=tiktok            ← ManyChat External Request (نص فقط)
+// GET  /w/<رمز>                         ← رابط قصير يفتح واتساب الموظف وفيه ما يبحث عنه الزبون
 // GET  /t/<رمز>                         ← رابط قصير يفتح واتساب برسالة الطلب (لتيك توك)
 // لا تكتب شيئاً في Odoo أو الموقع. لا تحفظ محادثات ولا بيانات زبائن: حالة المحادثة تعود إلى ManyChat مع كل رد.
 const DATA = "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/";
@@ -48,12 +49,12 @@ function block(channel, r) { // صيغة ManyChat
       messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.map((h, i) => ({
         title: cut(`${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
         ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}), action_url: h.url,
-        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) }],
+        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }],
       })) });
       continue;
     }
     const parts = split(m.text, m.wa ? 600 : ig ? 950 : 1900);
-    parts.forEach((text, i) => messages.push({ type: "text", text, ...(m.wa && i === parts.length - 1 ? { buttons: [{ type: "url", caption: m.cta || "تواصل معنا WhatsApp", url: m.wa }] } : {}) }));
+    parts.forEach((text, i) => messages.push({ type: "text", text, ...(m.wa && i === parts.length - 1 ? { buttons: [{ type: "url", caption: m.cta || "تواصل معنا WhatsApp", url: m.wa }, ...(m.more || []).map((b) => ({ type: "url", caption: b.caption, url: b.url }))] } : {}) }));
   }
   return { version: "v2", content: { ...(ig ? { type: "instagram" } : {}), messages: messages.slice(0, 10), actions: [{ action: "set_field_value", field_name: FIELD, value: enc(r.state) }], quick_replies: [] } };
 }
@@ -63,7 +64,7 @@ function plain(origin, r, before) { // تيك توك: لا أزرار روابط
   for (const m of r.out) {
     if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
     else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address])}`); }
-    else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\nhttps://wa.me/${Nukhba.CONFIG.whatsapp}` : ""));
+    else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\n${m.ask ? `الموظف على واتساب:\n${origin}/w/${enc(m.ask)}` : `https://wa.me/${Nukhba.CONFIG.whatsapp}`}` : "") + (m.more || []).map((b) => `\nموقعنا:\n${b.url}`).join(""));
   }
   return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
 }
@@ -75,6 +76,11 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname, channel = SOURCE[url.searchParams.get("channel")] ? url.searchParams.get("channel") : path === "/text" ? "tiktok" : "facebook";
     try {
+      if (path.startsWith("/w/")) {
+        const [kind, what] = dec(path.slice(3)) || [], v = kind === "stock" ? (await load()).products.find((p) => String(p.id) === String(what)) : null;
+        const text = String(what || "").replace(/[\u0000-\u001f]+/g, " ").slice(0, 160);
+        return Response.redirect(v ? Brain.seek(SOURCE.tiktok, "stock", Nukhba.view(v)) : text && kind !== "stock" ? Brain.seek(SOURCE.tiktok, kind, text) : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
+      }
       if (path.startsWith("/t/")) {
         const [pid, qty, name, phone, city, address] = dec(path.slice(3)) || [], ix = await load();
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
