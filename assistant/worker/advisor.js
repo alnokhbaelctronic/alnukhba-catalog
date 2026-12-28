@@ -207,6 +207,7 @@ const Advisor = (() => {
     watch: (n, p) => /^(ساعه|apple watch|samsung.*watch|smart ?watch|kies|.{0,20}smart ?watch)/.test(n) && !/شاحن|سوار ل|حائط|منبه/.test(n) && p.price >= 80, keyboard: (n) => /لوحه مفاتيح|keyboard/.test(n) && !/^ريموت|ايباد|ipad|كفر|غطاء|levelo|laptop|aio|intel core|ideacentre/.test(n), mouse: (n) => /^(ماوس|فاره)|gaming mouse|wireless mouse|optical mouse/.test(n) && !/باد|pad|لوحه|طقم|combo/.test(n),
     printer: (n, p) => /^(طابعه|printer|.*laserjet|.*smart tank)/.test(n) && !/باركود|barcode|حراري|ايصال|xprinter|اكسبرنتر|حبر ل|خرطوشه/.test(n) && p.price >= 400, router: (n) => /راوتر|router|mifi/.test(n) && !/حامل/.test(n), camera: (n) => /^كاميرا|camera/.test(n) && !/حامل|حقيبه|عدسه|حمايه|واقي|protect/.test(n), bag: (n) => /^(حقيبه|شنطه|حقيبه ظهر)|backpack/.test(n) && !/سياره|بلايستيشن|playstation|ps5|مستحضرات/.test(n),
   };
+  for (const t of ["gpu", "cpu", "ram", "ssd"]) TYPE[t] = (n, p) => part({ p })?.t === t;
   const type = (ix, k) => { const c = ix.types || (ix.types = {}); return c[k] || (c[k] = type0(ix, k)); };
   const type0 = (ix, k) => (TYPE[k] ? avail(ix).filter((i) => TYPE[k](nm(i.p), i.p)).map((i) => i.p).sort((a, b) => a.price - b.price) : []);
   // شاشة وكيبورد وماوس مع التجميعة
