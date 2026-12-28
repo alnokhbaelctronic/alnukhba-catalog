@@ -1,0 +1,96 @@
+// ---- خدمة المساعد (Cloudflare Worker) ----
+// POST /mc?channel=facebook|instagram  ← ManyChat Dynamic Block (نصوص وبطاقات منتجات وأزرار)
+// POST /text?channel=tiktok            ← ManyChat External Request (نص فقط)
+// GET  /t/<رمز>                         ← رابط قصير يفتح واتساب برسالة الطلب (لتيك توك)
+// لا تكتب شيئاً في Odoo أو الموقع. لا تحفظ محادثات ولا بيانات زبائن: حالة المحادثة تعود إلى ManyChat مع كل رد.
+const DATA = "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/";
+const PAGE = "445327882007619", FIELD = "nukhba_state", TTL = 10 * 60e3;
+const MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3-30b-a3b-fp8"];
+const SOURCE = { facebook: "فيسبوك", instagram: "إنستغرام", tiktok: "تيك توك" };
+let cache = null; const seen = new Map();
+
+async function load() {
+  if (cache && Date.now() - cache.at < TTL) return cache.ix;
+  try {
+    const r = await fetch(DATA + "assistant.json", { cf: { cacheTtl: 600 } });
+    if (!r.ok) throw new Error("catalogue " + r.status);
+    cache = { at: Date.now(), ix: Nukhba.unpack(await r.json()) };
+  } catch (e) { if (!cache) throw e; cache.at = Date.now() - TTL + 60e3; } // آخر نسخة سليمة أفضل من لا شيء
+  return cache.ix;
+}
+
+// حالة المحادثة نص قصير بلا علامات تنصيص: الحرف العربي بايت واحد
+const enc = (o) => { const s = JSON.stringify(o); let b = ""; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 127 ? s[i] : c >= 0x600 && c < 0x680 ? String.fromCharCode(c - 0x600 + 128) : "\x7f" + String.fromCharCode(c >> 8, c & 255); } return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const dec = (t) => { try { const b = atob(String(t).replace(/-/g, "+").replace(/_/g, "/")); let s = ""; for (let i = 0; i < b.length; i++) { const c = b.charCodeAt(i); if (c === 127) { s += String.fromCharCode((b.charCodeAt(i + 1) << 8) | b.charCodeAt(i + 2)); i += 2; } else s += String.fromCharCode(c > 127 ? c - 128 + 0x600 : c); } const o = JSON.parse(s); return o && typeof o === "object" ? o : null; } catch { return null; } };
+
+const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
+const ai = (env) => env?.AI && (async ({ system, messages, budget }) => {
+  const end = Date.now() + budget; let last;
+  for (const model of MODELS) {
+    const left = Math.min(end - Date.now(), 5500); if (left < 1200) break;
+    try {
+      const r = await Promise.race([env.AI.run(model, { messages: [{ role: "system", content: system }, ...messages], max_completion_tokens: 350, max_tokens: 350, temperature: 0.3, response_format: { type: "json_object" }, chat_template_kwargs: { enable_thinking: false } }), wait(left)]);
+      const c = r?.response ?? r?.choices?.[0]?.message?.content; if (c) return c; last = new Error("empty");
+    } catch (e) { last = e; }
+  }
+  throw last || new Error("no time");
+});
+
+const split = (t, n) => { const out = []; while (t.length > n) { let k = t.lastIndexOf("\n", n); if (k < n / 3) k = t.lastIndexOf(" ", n); if (k < n / 3) k = n; out.push(t.slice(0, k).trim()); t = t.slice(k).trim(); } if (t) out.push(t); return out; };
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trim() + "…" : s);
+
+function block(channel, r) { // صيغة ManyChat
+  const ig = channel === "instagram", messages = [], src = SOURCE[channel];
+  for (const m of r.out) {
+    if (m.t === "cards") {
+      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.map((h, i) => ({
+        title: cut(`${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
+        ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}), action_url: h.url,
+        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) }],
+      })) });
+      continue;
+    }
+    const parts = split(m.text, m.wa ? 600 : ig ? 950 : 1900);
+    parts.forEach((text, i) => messages.push({ type: "text", text, ...(m.wa && i === parts.length - 1 ? { buttons: [{ type: "url", caption: m.cta || "تواصل معنا WhatsApp", url: m.wa }] } : {}) }));
+  }
+  return { version: "v2", content: { ...(ig ? { type: "instagram" } : {}), messages: messages.slice(0, 10), actions: [{ action: "set_field_value", field_name: FIELD, value: enc(r.state) }], quick_replies: [] } };
+}
+
+function plain(origin, r, before) { // تيك توك: لا أزرار روابط، فنكتب الرابط في سطر وحده
+  const L = [];
+  for (const m of r.out) {
+    if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
+    else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address])}`); }
+    else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\nhttps://wa.me/${Nukhba.CONFIG.whatsapp}` : ""));
+  }
+  return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
+}
+
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+const busy = (id) => { const now = Date.now(), a = (seen.get(id) || []).filter((t) => now - t < 60e3); a.push(now); seen.set(id, a); if (seen.size > 2000) seen.clear(); return a.length > 15; };
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), path = url.pathname, channel = SOURCE[url.searchParams.get("channel")] ? url.searchParams.get("channel") : path === "/text" ? "tiktok" : "facebook";
+    try {
+      if (path.startsWith("/t/")) {
+        const [pid, qty, name, phone, city, address] = dec(path.slice(3)) || [], ix = await load();
+        const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
+        return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
+      }
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant" });
+      if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
+      const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
+      const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
+      const ix = await load(), before = dec(b.custom_fields?.[FIELD] ?? b[FIELD]);
+      // الذكاء الاصطناعي لزبائن صفحتنا فقط، حتى لا يستهلك أحد الحصة المجانية
+      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env) : null, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
+      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r));
+    } catch (e) {
+      console.log("error", String(e?.message || e).slice(0, 120));
+      const text = "أهلاً بك في النخبة للإلكترونات. تعذّر عليّ البحث الآن، والموظف يخدمك على واتساب.", link = "https://wa.me/" + Nukhba.CONFIG.whatsapp;
+      if (path === "/text") return json({ ok: false, reply: text + "\n" + link, [FIELD]: "" });
+      return json({ version: "v2", content: { ...(channel === "instagram" ? { type: "instagram" } : {}), messages: [{ type: "text", text, buttons: [{ type: "url", caption: "تواصل معنا WhatsApp", url: link }] }], actions: [], quick_replies: [] } });
+    }
+  },
+};
