@@ -67,6 +67,14 @@ jobs:
       - name: Check the result before publishing (every product must have a description)
         run: python crawler/verify.py site
 
+      # For the chat assistant (Messenger, Instagram, TikTok). The app does not use these files, so a
+      # problem here never stops the catalogue update.
+      - name: Search index and JPG pictures for the chat assistant
+        continue-on-error: true
+        run: |
+          node assistant/pack.mjs site/v1/catalog.json site/v1/assistant.json
+          python assistant/jpg.py site/v1
+
       - name: Publish to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
