@@ -608,7 +608,9 @@ action واحدة من:
     if (st.at && now - st.at > 24 * 3600e3) st = { app: st.app, o: st.o ? { name: st.o.name, phone: st.o.phone, city: st.o.city, address: st.o.address } : undefined, known: 1 };
     st.at = now; st.src = opt.source || st.src || "غير محدد"; st.h = st.h || [];
     const first = !st.h.length, before = st.step, g = greet(text); let out = null, by = "rules";
-    if (!text) out = [txt("وصلني ملف أو ملصق ولا أستطيع قراءته. اكتب لي اسم المنتج أو سؤالك.")];
+    const link = /alnukhbastore\.com\/\S*?shop\/(?:[^\s?#]*-)?(\d+)(?=[\s?#\/]|$)/i.exec(text), linked = link && byId(ix, link[1]); // رابط منتج من موقعنا
+    if (!text || (/^https?:\/\/\S+$/i.test(text) && !link)) out = [txt("وصلني ملف أو صورة أو رابط لا أستطيع فتحه. اكتب لي اسم المنتج أو سؤالك، أو أرسله للموظف على واتساب.", talk(st.src)), ...resume(st)];
+    else if (linked && !ORDER.includes(st.step)) out = showHits(st, [linked], linked.available ? "نعم، هذا المنتج متوفر عندنا:" : "هذا المنتج نفدت كميته الآن:");
     else if (g.only) out = [txt(!first ? `${g.hi}. تفضل، كيف أساعدك؟` : /^مرحبا/.test(F(g.hi)) ? SAY.hello.replace("أهلاً بك", "مرحباً بك") : `${g.hi}، ${SAY.hello}`), ...resume(st)];
     else {
       const body = g.hi && !ORDER.includes(st.step) ? g.rest : text; // السؤال دون التحية
@@ -706,7 +708,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "d2db492" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "1652da1" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
