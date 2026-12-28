@@ -57,7 +57,7 @@ const Nukhba = (() => {
     asus: "اسوس ايسوس", honor: "هونر", huawei: "هواوي", xiaomi: "شاومي شياومي", redmi: "ريدمي", intel: "انتل", canon: "كانون", epson: "ابسون", sony: "سوني", dell: "ديل", acer: "ايسر", poco: "بوكو", sandisk: "سانديسك", kingston: "كينغستون كينجستون", hyperx: "هايبراكس", meta: "ميتا",
     legion: "ليجن", core: "كور", generator: "مولد", massager: "مساج", light: "اضاءه", fan: "مروحه", cooler: "مبرد", magsafe: "ماجسيف ماقسيف", glass: "زجاجي زجاج tempered", used: "مستعمل",
   };
-  const STOP = new Set("بكم كم قداش سعر السعر اسعار الاسعار ثمن متوفر متوفره متوفرات موجود موجوده فيه فما هل في من مع على الى او و عن يا نبي ابي ابغي اريد اريده نريد ابحث بغيت عندك عندكم لديكم توا الان انا انت هذا هذه ذا هادي هادا شن شنو ما ماهو هو هي ممكن رجاء شكرا لي لنا اي أي كل حق متاع تبع عادي احسن افضل ارخص اغلي اغلى رخيص نوع انواع حاجه حاجه شي شيء منتج منتجات the a an of for with to is do you have price how much and in دينار دل تحت اقل حدود ميزانيه بميزانيه لحد حتي سلام اهلا مرحبا اخي اخوي صورة صور رابط لون الي سعره سعرها نسال اسال كويس كويسه مليح مليحه باهي باهيه حلو حلوه جيد جيده ممتاز للدراسه دراسه للجامعه للعمل والله حاب حابه شوف نشوف يوجد فيها عليه عليها معاه".split(" "));
+  const STOP = new Set("ب بـ كاميرته كاميرتها حلوه تزيد لا جامعه الجامعه للجامعه كليه الكليه للكليه مدرسه المدرسه للمدرسه استخدام للاستخدام استعمال للاستعمال شخصي للاستعمال يومي بميزانيه بميزانيتي بكم كم قداش سعر السعر اسعار الاسعار ثمن متوفر متوفره متوفرات موجود موجوده فيه فما هل في من مع على الى او و عن يا نبي ابي ابغي اريد اريده نريد ابحث بغيت عندك عندكم لديكم توا الان انا انت هذا هذه ذا هادي هادا شن شنو ما ماهو هو هي ممكن رجاء شكرا لي لنا اي أي كل حق متاع تبع عادي احسن افضل ارخص اغلي اغلى رخيص نوع انواع حاجه حاجه شي شيء منتج منتجات the a an of for with to is do you have price how much and in دينار دل تحت اقل حدود ميزانيه بميزانيه لحد حتي سلام اهلا مرحبا اخي اخوي صورة صور رابط لون الي سعره سعرها نسال اسال كويس كويسه مليح مليحه باهي باهيه حلو حلوه جيد جيده ممتاز للدراسه دراسه للجامعه للعمل والله حاب حابه شوف نشوف يوجد فيها عليه عليها معاه".split(" "));
   // ملحقات: لا تظهر قبل الجهاز نفسه إلا إذا طلبها الزبون
   const ACCESSORY = new Set(["case", "protector", "glass", "cable", "charger", "adapter", "holder", "bag", "ink", "powerbank", "cooler", "controller", "game", "flash", "keyboard", "mouse"]);
   // «سماعات آيفون» ليست آيفون: لا تتقدم على الجهاز إلا إن طلب الزبون سماعة أو ساعة
@@ -171,8 +171,8 @@ const Nukhba = (() => {
   }
 
   function parse(q) {
-    const f = fold(q); let max = null;
-    const m = /(?:تحت|اقل من|ارخص من|حدود|ميزانيه|ميزانيتي|لحد|under|below)\s*(?:ال)?\s*(\d{2,6})/.exec(f);
+    const f = fold(q).replace(/(\d)[,،٬](?=\d{3})/g, "$1").replace(/(^| |ب)(\d{1,2}) ?(?:الاف|الف|الاف دينار|الف دينار)(?= |$)/g, (_, a, n) => `${a}${n * 1000} دينار`); let max = null;
+    const m = /(?:تحت|اقل من|ارخص من|ب?حدود|ميزانيه|ميزانيتي|لحد|حوالي|تقريبا|معاي|معايا|under|below)\s*(?:ال|ب)?\s*(\d{2,6})(?:\s*(?:دينار|د\.?ل|جنيه))?(?=[ ؟?!.,،]|$)/.exec(f) || /(?:^| )(?:ب ?)?(\d{2,6})\s*(?:دينار|د\.?ل|جنيه)(?=[ ؟?!.,،]|$)/.exec(f) || /(?:^| )ب ?(\d{3,6})(?=[ ؟?!.,،]|$)/.exec(f);
     let text = f;
     if (m) { max = +m[1]; text = f.replace(m[0], " "); }
     text = spoken(text);
@@ -283,6 +283,13 @@ const Nukhba = (() => {
     const missing = [["name", name], ["phone", ph], ["city", city], ["address", address]].filter((x) => !x[1]).map((x) => x[0]);
     if (missing.length) return { ok: false, error: "missing", missing };
     const sh = shipping(city);
+    const more = (Array.isArray(o.more) ? o.more : []).map(([id, q]) => { const x = products.find((y) => String(y.id) === String(id)); return x && x.price > CONFIG.hideAtOrBelow && x.price <= CONFIG.hideAbove ? { v: view(x), q: Math.min(99, Math.max(1, parseInt(q, 10) || 1)) } : null; }).filter(Boolean).slice(0, 14);
+    if (more.length) { // عدة منتجات في طلب واحد
+      const L = [{ v, q: qty }, ...more], total = L.reduce((a, x) => a + x.v.price * x.q, 0);
+      const message = [`طلب جديد من ${CONFIG.store}${o.kit ? " (تجميعة كمبيوتر)" : ""}`, "", ...L.flatMap((x, i) => [`${i + 1}. ${x.v.name.slice(0, 70)}${x.q > 1 ? ` × ${x.q}` : ""}: ${money(x.v.price * x.q)}`, x.v.url]), "", `المجموع: ${money(total)}`, "",
+        `الاسم: ${name}`, `الهاتف: ${ph}`, `المدينة: ${sh.city}`, `العنوان: ${address}`, sh.from ? `التوصيل التقديري: من ${sh.from} إلى ${sh.to} دينار حسب مكتب الشحن` : "التوصيل: يؤكده الموظف", o.kit ? "يرجى مراجعة توافق القطع قبل التجهيز." : null, `المصدر: ${clean(o.source, 30) || "غير محدد"}`].filter((x) => x !== null).join("\n");
+      return { ok: true, message, wa_link: `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(message)}`, product: v, list: L, total };
+    }
     const message = [
       `طلب جديد من ${CONFIG.store}`, v.url, "",
       `المنتج: ${v.name}`, `السعر: ${v.price_text}`, `الكمية: ${qty}`, qty > 1 ? `المجموع: ${money(p.price * qty)}` : null, `التوفر في الموقع: ${v.stock_text}`, "",
@@ -294,6 +301,228 @@ const Nukhba = (() => {
   }
 
   return { CONFIG, build, pack, unpack, search, answer, shipping, order, phone, appPromo, parse, fold, money, view };
+})();
+// البائع الناصح: تجميعات كمبيوتر متوافقة حسب الميزانية، وملحقات تناسب الجهاز نفسه.
+// كل قاعدة هنا حساب لا تخمين: الذكاء الاصطناعي يفهم الطلب فقط، وهذا الملف يختار القطع.
+const Advisor = (() => {
+  const N = Nukhba, F = N.fold;
+  const names = new WeakMap(), kinds = new WeakMap(), nm = (p) => { let v = names.get(p); if (v === undefined) names.set(p, (v = F(p.name))); return v; }; // الاسم الموحّد يُحسب مرة واحدة
+  const avail = (ix) => ix.items.filter((i) => i.p.stock === "available" && i.p.price > 1);
+
+  // ---------------- الميزانية بكلام الزبون: «7500» و«7 الاف» و«عشرة الاف ونص» ----------------
+  const NUM = { "الف": 1, "تلات": 3, "ثلاث": 3, "تلاته": 3, "ثلاثه": 3, "اربع": 4, "اربعه": 4, "خمس": 5, "خمسه": 5, "ست": 6, "سته": 6, "سبع": 7, "سبعه": 7, "تمن": 8, "ثمن": 8, "ثمانيه": 8, "تمانيه": 8, "ثمان": 8, "تسع": 9, "تسعه": 9, "عشر": 10, "عشره": 10, "احداش": 11, "حداش": 11, "اثناش": 12, "طناش": 12, "خمسطاش": 15, "خمسطاشر": 15, "عشرين": 20, "ثلاثين": 30, "تلاتين": 30 };
+  const CARD = /^(1050|1060|1650|1660|2060|2070|2080|3050|3060|3070|3080|3090|4050|4060|4070|4080|4090|5050|5060|5070|5080|5090|6600|7600|9060|9070|1080|1440|2160|2024|2025|2026|2027)$/, CHIP = /^(7700|7800|5600|5700|5800|7500|9600|9700|9800)$/;
+  function budgetIn(text) {
+    const f = " " + F(text).replace(/(\d)[,،٬](?=\d{3})/g, "$1").replace(/([\u0621-\u064a])(\d)/g, "$1 $2").replace(/[^a-z0-9\u0621-\u064a. ]+/g, " ").replace(/\s+/g, " ") + " ";
+    const half = / (الاف|الف|الفين) (و ?نص|و ?خمسميه)/.test(f) ? 500 : 0; let m;
+    if ((m = / (\d{1,3}(?:\.\d)?) ?(الف|الاف|k) /.exec(f))) return Math.round(+m[1] * 1000) + half;
+    if (/ الفين /.test(f)) return 2000 + half;
+    if ((m = new RegExp(` (${Object.keys(NUM).filter((k) => k !== "الف").join("|")}) (الاف|الف) `).exec(f))) return NUM[m[1]] * 1000 + half;
+    for (const x of f.matchAll(/ (\S+ )?(\d{3,6}) (\S+)?/g)) {
+      const n = +x[2], before = (x[1] || "").trim(), after = x[3] || "", money = /^(دينار|دل|د\.ل|جنيه|د$)/.test(after) || /^(ب?ميزاني\S*|ب?حدود|تحت|لحد|حوالي|تقريبا|معايا|معاي|عندي|بسعر|خليها|ارفعها|نزلها|الي)$/.test(before);
+      if (/^(rtx|gtx|rx|كرت|كارت|i\d|ryzen|رايزن|معالج|جيل)$/.test(before) || /^(ti|تي|super|سوبر|xt|جيجا|gb|w|واط|هرتز|hz)$/.test(after)) continue;
+      if (n < 300 || (CARD.test(x[2]) && !money) || (CHIP.test(x[2]) && !money && !/^(ب|بـ|بي|في|تجميعه|كمبيوتر|جهاز)$/.test(before))) continue;
+      return n;
+    }
+    return 0;
+  }
+
+  // ---------------- قطع الكمبيوتر ----------------
+  // أداء الكرت النسبي، والمزود الذي توصي به الشركة، وما يناسبه
+  const GPU = {
+    gtx1650: [32, 450, "الألعاب الخفيفة بدقة 1080p"], rtx3050: [52, 550, "الألعاب بدقة 1080p وإعدادات متوسطة"], rtx3060: [78, 550, "الألعاب بدقة 1080p"],
+    rtx5050: [88, 550, "الألعاب بدقة 1080p"], rtx4060: [100, 550, "الألعاب بدقة 1080p وإعدادات عالية"], rtx5060: [122, 550, "الألعاب بدقة 1080p وإعدادات عالية"], rtx4060ti: [120, 550, "الألعاب بدقة 1080p وإعدادات عالية"],
+    rtx5060ti: [145, 600, "الألعاب بدقة 1440p"], rx7600: [98, 550, "الألعاب بدقة 1080p"], rx9060xt: [140, 600, "الألعاب بدقة 1440p"], rtx4070: [165, 650, "الألعاب بدقة 1440p"], rtx4070super: [190, 650, "الألعاب بدقة 1440p وإعدادات عالية"],
+    rtx4070ti: [200, 700, "الألعاب بدقة 1440p وإعدادات عالية"], rtx4070tisuper: [220, 700, "الألعاب بدقة 1440p وحتى 4K"], rtx5070: [205, 650, "الألعاب بدقة 1440p وإعدادات عالية"], rtx5070ti: [245, 750, "الألعاب بدقة 1440p وحتى 4K"],
+    rx7800xt: [185, 700, "الألعاب بدقة 1440p"], rx9070: [215, 650, "الألعاب بدقة 1440p"], rx9070xt: [240, 750, "الألعاب بدقة 1440p وحتى 4K"], rtx4080super: [265, 750, "الألعاب بدقة 4K"], rtx5080: [290, 850, "الألعاب بدقة 4K"], rtx5090: [400, 1000, "الألعاب بدقة 4K"],
+  };
+  // [أداء الألعاب، أداء العمل متعدد الأنوية]
+  const CPU = { "12100": [62, 45], "13100": [64, 47], "14100": [66, 48], "12400": [78, 65], "13400": [84, 82], "14400": [86, 85], "14500": [92, 100], "13600": [115, 125], "14600": [118, 128], "12700": [105, 120], "13700": [125, 155], "14700": [132, 175], "13900": [136, 185], "14900": [140, 195], "5500": [66, 60], "5600": [82, 65], "5700": [90, 85], "5800": [95, 90], "7500": [104, 74], "7600": [108, 76], "7700": [118, 100], "7800": [160, 95], "7900": [122, 150], "7950": [130, 190], "8400": [75, 65], "8600": [85, 76], "9600": [118, 85], "9700": [126, 108], "9800": [180, 120], "9900": [130, 165], "9950": [138, 210] };
+  const SOCKET = [[/\b[hbz](610|660|670|760|770|790|690)/, "LGA1700"], [/\b[hbz](810|860|890)/, "LGA1851"], [/\b[hbz](410|460|470|490|510|560|570|590)/, "LGA1200"], [/\b[abx](620|650|670|840|850|870)/, "AM5"], [/\b[abx](320|350|370|450|470|520|550|570)/, "AM4"]];
+
+  // أقصى طول للكرت وارتفاع للمبرد (مم) كما في صفحات الكيسات. المجهول يُحسب صغيراً
+  const CASE = [["sv01", 430, 181], ["view 270", 420, 180], ["dk415", 410, 165], ["h510", 381, 165], ["dy470", 410, 175], ["valor air", 335, 166], ["3509", 345, 155]];
+  function part(i) { // نوع القطعة ومواصفاتها من اسمها. ما لا نفهمه لا يدخل تجميعة
+    const f = nm(i.p).replace(/×/g, "x"), p = i.p; let m;
+    if (i.laptop || /لابتوب|laptop|حاسوب|الكل في واحد|notebook|sodimm|خارجي|هاتف|لوحه مفاتيح/.test(f)) return null;
+    if (/^(معالج|intel core|amd ryzen|ryzen)/.test(f)) {
+      if ((m = /i([3579])[- ]?(1[0-9])(\d{3})([a-z]*)/.exec(f))) { const gen = +m[2], k = /k/.test(m[4]); return { t: "cpu", p, key: m[2] + m[3], tier: +m[1], brand: "intel", gen, socket: gen >= 12 ? "LGA1700" : "LGA1200", ig: !/f/.test(m[4]), heat: k && m[1] >= 7 ? 3 : k ? 2 : m[1] >= 7 ? 2 : 1, title: `Intel Core i${m[1]}-${m[2]}${m[3]}${m[4].toUpperCase()}` }; }
+      if ((m = /ryzen ([3579]) (\d)(\d{3}) ?(x3d|xt|x|gt|g|f)?/.exec(f))) { const s = +m[2]; return { t: "cpu", p, key: m[2] + m[3], tier: +m[1], brand: "amd", gen: s, socket: s >= 7 ? "AM5" : "AM4", ig: s >= 7 ? m[4] !== "f" : m[4] === "g", heat: +m[1] >= 7 ? 2 : 1, title: `AMD Ryzen ${m[1]} ${m[2]}${m[3]}${(m[4] || "").toUpperCase()}` }; }
+      return null;
+    }
+    if (/^(لوحه ام|مذربورد|motherboard)/.test(f)) {
+      const s = SOCKET.find(([rx]) => rx.test(f)), d = /ddr5|\bd5\b/.test(f) ? 5 : /ddr4|\bd4\b/.test(f) ? 4 : 0; if (!s || !d) return null;
+      const low = /\bh\d{3}/.test(f), top = /z\d{3}|x\d{3}|aorus|tuf|strix|tomahawk|mortar|steel|b760m-a|gaming plus/.test(f);
+      return { t: "mobo", p, socket: s[1], ddr: d, atx: !/micro|مايكرو|m-atx|\b[habxz]\d{3}m|itx/.test(f), grade: low ? 1 : top ? 3 : 2 };
+    }
+    if (/^(رام|ram|كروشال|ذاكره|كينغستون|crucial)/.test(f) && (m = /ddr ?([45])/.exec(f)) && !/قرص|ssd/.test(f)) {
+      const d = +m[1], k = /(\d{1,2}) ?x ?(\d{1,2})/.exec(f), g = /(\d{1,3}) ?(gb|جيجا)/.exec(f); if (!g && !k) return null;
+      const gb = k ? +k[1] * +k[2] : +g[1]; return { t: "ram", p, ddr: d, gb, sticks: k ? Math.min(+k[1], +k[2]) : 1 };
+    }
+    if (/^(كرت شاشه|كارت شاشه|بطاقه رسوم|vga)/.test(f) && (m = /(rtx|gtx|rx) ?(\d{4}) ?(ti)?(?= |$|سعه)? ?(super|xt)?/.exec(f))) {
+      const key = m[1] + m[2] + (m[3] || "") + (m[4] || ""), g = GPU[key]; if (!g) return null;
+      const small = key === "rtx3050" && /6 ?(gb|جيجا)/.test(f); return { t: "gpu", p, key, score: small ? 42 : g[0], psu: g[1], res: g[2], title: `${m[1].toUpperCase()} ${m[2]}${m[3] ? " Ti" : ""}${m[4] ? (m[4] === "xt" ? " XT" : " Super") : ""}` };
+    }
+    if (/مزود طاقه|power supply/.test(f) && !/غطاء|هب|محول|usb|باوربانك/.test(f) && (m = /(\d{3,4}) ?(w\b|واط|وات)/.exec(f) || /قدره (\d{3,4})/.exec(f))) return { t: "psu", p, watt: +m[1] };
+    if (/^(كيس|كيسه|هيكل) كمبيوتر/.test(f)) return { t: "case", p, atx: !/m-atx|micro-atx|مايكرو atx/.test(f), rad: /3509|sv01|3021|m711|dk415|valor air|view 270|dy470|a721/.test(f) ? 360 : 240, len: (CASE.find(([k]) => f.includes(k)) || [0, 300, 155])[1], h: (CASE.find(([k]) => f.includes(k)) || [0, 300, 155])[2], white: /ابيض|white/.test(f) };
+    if (/(مبرد|cooler|liquid)/.test(f) && !/قرص|ssd|notebook/.test(f)) {
+      if (/مايي|liquid|liquied|aio/.test(f)) { const r = /\b(360|280|240|120)/.exec(f.replace(/xiaolong pro 360/, "360")); return r ? { t: "cool", p, rad: +r[1], grade: +r[1] >= 360 ? 3 : 2 } : null; }
+      return { t: "cool", p, rad: 0, grade: /6pdw|l4p120|ak620|assassin/.test(f) ? 2 : 1 };
+    }
+    if (/^(قرص|كينغستون|ليكسار|ssd|m\.2)/.test(f) && /ssd|nvme/.test(f) && !/extreme|expansion|passport|usb/.test(f) && (m = /(\d{1,4}) ?(tb|تيرا|gb|جيجا)/.exec(f))) return { t: "ssd", p, gb: +m[1] * (/tb|تيرا/.test(m[2]) ? 1000 : 1), nvme: /nvme|m\.2/.test(f) };
+    return null;
+  }
+  const parts = (ix) => { if (ix.parts) return ix.parts; const g = { cpu: [], mobo: [], ram: [], gpu: [], psu: [], case: [], cool: [], ssd: [] }; for (const i of avail(ix)) { const x = part(i); if (x) g[x.t].push(x); } for (const k in g) g[k].sort((a, b) => a.p.price - b.p.price); return (ix.parts = g); };
+
+  const LABEL = { cpu: "المعالج", mobo: "اللوحة الأم", ram: "الرام", gpu: "كرت الشاشة", ssd: "التخزين", psu: "مزود الطاقة", cool: "المبرد", case: "الكيس" };
+  const SHOW = ["cpu", "gpu", "mobo", "ram", "ssd", "cool", "psu", "case"];
+  const cpuScore = (c) => CPU[c.key] || (c.brand === "intel" ? [50 + c.tier * 9, 25 + c.tier * 14] : [70 + c.tier * 7, 40 + c.tier * 10]);
+
+  function all(ix, o = {}) { // كل التجميعات المتوافقة، بأرخص قطعة تحقق الشرط في كل خانة
+    const g = parts(ix), out = [], have = new Set(o.have || []), one = (x) => (x ? [x] : []);
+    const rams = (ddr) => [16, 32].flatMap((gb) => { const c = []; for (const r of g.ram) if (r.ddr === ddr) { if (r.gb === gb) c.push({ r, q: 1 }); if (r.gb * 2 === gb && r.sticks === 1) c.push({ r, q: 2 }); } c.sort((a, b) => a.r.p.price * a.q - b.r.p.price * b.q); return one(c[0]).map((x) => ({ ...x, gb })); });
+    const ssds = [480, 960].flatMap((n) => one(g.ssd.find((s) => s.gb >= n && s.nvme) || g.ssd.find((s) => s.gb >= n))).filter((s, i, a) => a.indexOf(s) === i);
+    for (const c of g.cpu) {
+      if (o.ig && !c.ig) continue; // بلا كرت شاشة: معالج برسومات مدمجة فقط
+      if (o.cpu && !(o.cpu.brand ? c.brand === o.cpu.brand : c.tier === o.cpu.tier)) continue;
+      const [cg, cw] = cpuScore(c);
+      for (const ddr of [4, 5]) {
+        const mb = g.mobo.find((m) => m.socket === c.socket && m.ddr === ddr && m.grade >= c.heat && !(m.grade === 1 && c.gen > 12)); if (!mb) continue; // H610 للجيل 12 فقط
+        for (const cool of one(g.cool.find((x) => x.grade >= c.heat))) for (const r of rams(ddr)) for (const v of have.has("gpu") ? [null] : g.gpu) {
+          if (v && o.gpu && v.key !== o.gpu) continue;
+          if (v && v.score > cg * 1.35 * 1.95) continue; // كرت قوي مع معالج ضعيف يضيع مال الزبون
+          const need = (v ? v.psu : 450) + (c.heat === 3 ? 100 : 0), ps = g.psu.find((x) => x.watt >= need); if (!ps && !have.has("psu")) continue;
+          const fits = g.case.filter((x) => (x.atx || !mb.atx) && x.rad >= cool.rad && x.len >= (v && v.score >= 200 ? 345 : 0) && (cool.rad || cool.grade < 2 || x.h >= 160)), cs = (o.white && fits.find((x) => x.white)) || fits[0]; if (!cs && !have.has("case")) continue;
+          for (const s of ssds) {
+            const list = { cpu: [c, 1], mobo: [mb, 1], ram: [r.r, r.q], gpu: v && [v, 1], ssd: [s, 1], psu: ps && [ps, 1], cool: [cool, 1], case: cs && [cs, 1] };
+            for (const h of have) list[h] = null;
+            const total = SHOW.reduce((a, k) => a + (list[k] ? list[k][0].p.price * list[k][1] : 0), 0), gs = v ? v.score : 100;
+            const perf = o.use === "work" ? (1 / (0.35 / gs + 0.65 / (cw * 1.1))) * (r.gb >= 32 ? 1.15 : 1) * (s.gb >= 960 ? 1.05 : 1) : (1 / (0.72 / gs + 0.28 / (cg * 1.35))) * (r.gb >= 32 ? 1.04 : 1) * (s.gb >= 960 ? 1.03 : 1);
+            out.push({ list, total, perf, cpu: c, gpu: v, gb: r.gb });
+          }
+        }
+      }
+    }
+    return out;
+  }
+  const best = (L) => { if (!L.length) return null; const top = Math.max(...L.map((x) => x.perf)); return L.filter((x) => x.perf >= top * 0.97).sort((a, b) => a.total - b.total)[0]; };
+
+  function build(ix, o = {}) {
+    const L = all(ix, o); if (!L.length) { // الكرت المطلوب غير متوفر: أقرب كرت في الأداء من المتوفر
+      const w = o.gpu && GPU[o.gpu], near = w && parts(ix).gpu.filter((g) => g.key !== o.gpu && (o.use === "work" || g.score >= 40)).sort((a, b) => (b.key.startsWith(o.gpu) - a.key.startsWith(o.gpu)) || Math.abs(a.score - w[0]) - Math.abs(b.score - w[0]) || a.p.price - b.p.price)[0];
+      return { none: true, wanted: !!(o.gpu || o.cpu), near };
+    }
+    const min = L.reduce((a, b) => (b.total < a.total ? b : a)), max = best(L);
+    if (!o.budget) return { ask: true, min, max };
+    const fit = L.filter((x) => x.total <= o.budget); if (!fit.length) return { short: min.total - o.budget, min };
+    let k = best(fit);
+    if (k.total >= 11000 && k.list.ssd?.[0].gb < 960) k = fit.find((x) => x.cpu === k.cpu && x.gpu === k.gpu && x.gb === k.gb && x.list.mobo?.[0] === k.list.mobo?.[0] && x.list.ssd[0].gb >= 960) || k; // جهاز قوي يستحق تخزيناً أكبر إن سمحت الميزانية
+    // خطوة أعلى تستحق: أداء أعلى بوضوح مقابل زيادة معقولة. وخطوة أقل: توفير واضح
+    const up = L.filter((x) => x.total > o.budget && x.total <= Math.max(o.budget * 1.35, o.budget + 1500) && x.perf >= k.perf * 1.08).sort((a, b) => b.perf / b.total - a.perf / a.total)[0] || null;
+    const down = best(L.filter((x) => x.total <= k.total * 0.9)) || null;
+    return { kit: k, up, down, min, top: k.total >= max.total * 0.999 || k.perf >= max.perf * 0.99 };
+  }
+  const items = (k) => SHOW.filter((t) => k.list[t]).map((t) => ({ t, label: LABEL[t], p: k.list[t][0].p, q: k.list[t][1], title: titleOf(t, k.list[t][0], k.list[t][1]) }));
+  const titleOf = (t, x, q) => x.title || (t === "ram" ? `${x.gb * q} جيجا DDR${x.ddr}${q * x.sticks > 1 ? ` (${q * x.sticks}×${(x.gb * q) / (q * x.sticks)})` : ""}` : t === "ssd" ? `${x.gb >= 1000 ? x.gb / 1000 + " تيرا" : x.gb + " جيجا"} SSD${x.nvme ? " NVMe" : ""}` : t === "psu" ? `${x.watt} واط` : t === "cool" ? (x.rad ? `مائي ${x.rad} مم` : "هوائي") : short(x.p));
+  const short = (p) => p.name.replace(/^(معالج|لوحة أم|مذربورد|كرت شاشة|بطاقة رسومات|VGA|مزود طاقة|كيسة? كمبيوتر|هيكل كمبيوتر|مبرد معالج|مبرد|قرص تخزين|قرص SSD من|ذاكرة|رام|RAM)\s+/i, "").split(/ - |،|\(|  /)[0].trim().slice(0, 52);
+
+  // «عندي كرت» و«بدون كيسة» و«بكرت 4060» و«مونتاج»
+  const PW = [["gpu", /كرت|كارت|gpu|vga/], ["case", /كيس|صندوق|هيكل/], ["ram", /رام|ram/], ["ssd", /هارد|ssd|تخزين|قرص/], ["psu", /باور|مزود|psu/], ["cpu", /معالج|بروسيسور|cpu/], ["mobo", /لوحه ام|مذر|بورده/], ["cool", /مبرد|كولر/]];
+  function wishes(text, prev = {}) {
+    const f = " " + F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ") + " ", o = { ...prev }, b = budgetIn(text); let m;
+    delete o.ids; if (b) o.budget = b;
+    if (/مونتاج|تصميم|رندر|برمجه|اوتوكاد|autocad|فوتوشوب|بريمير|بلندر|عمل|شغل|هندسه|مكتبي/.test(f) && !/العاب|قيمنق|جيمنج|gaming/.test(f)) o.use = "work"; else if (/العاب|قيمنق|جيمنج|قيمينق|gaming|نلعب|ببجي|فورتنايت|gta/.test(f)) o.use = "gaming";
+    for (const x of f.matchAll(/ (?:عندي|معاي|معايا|بدون|بلا|من غير|موجود عندي|ما نبيش|ما نحتاجش) (.{2,45})/g)) for (const [k, rx] of PW) if (rx.test(x[1]) && !/ميزاني/.test(x[1].slice(0, 12))) { o.have = [...new Set([...(o.have || []), k])]; if (k === "gpu" && !/عندي|معاي|موجود/.test(x[0])) o.ig = 1; }
+    if ((m = /(?:(rtx|gtx|rx|كرت|كارت|شاشه|ب) ?)?(\d{4}) ?(ti|تي اي|تي)? ?(super|سوبر|xt)?(?= )/.exec(f)) || /\d{4}/.test(f)) for (const x of f.matchAll(/(\d{4}) ?(ti|تي اي|تي)? ?(super|سوبر|xt)?(?= )/g)) { if (+x[1] === b) continue; const s = x[1] + (x[2] ? "ti" : "") + (x[3] ? (x[3] === "xt" ? "xt" : "super") : ""), k = ["rtx", "rx", "gtx"].map((a) => a + s).find((a) => GPU[a]); if (k) o.gpu = k; }
+    if ((m = / (?:core )?i([3579])( |-)/.exec(f))) o.cpu = { tier: +m[1] }; else if (/ryzen|رايزن| amd | اي ام دي /.test(f)) o.cpu = { brand: "amd" }; else if (/ intel | انتل /.test(f)) o.cpu = { brand: "intel" };
+    if (/ابيض|بيضاء|وايت|white/.test(f)) o.white = 1;
+    return o;
+  }
+
+  // ---------------- ملحقات تناسب الجهاز نفسه ----------------
+  function models(name) { // «آيفون 16 برو / برو ماكس» ← i16pro و i16promax
+    const f = F(name).replace(/pro max/g, "promax").replace(/برو ماكس/g, "promax").replace(/برو/g, "pro").replace(/بلس/g, "plus").replace(/الترا/g, "ultra").replace(/(^| )اير(?= |$)/g, "$1air"), out = new Set(); let m;
+    const rx = /(?:ايفون|iphone) ?(\d{2}(?: ?\/ ?\d{2})*) ?((?:promax|pro|plus|air|e(?= |$))(?: ?\/ ?(?:promax|pro|plus))*)?/g;
+    while ((m = rx.exec(f))) for (const n of m[1].split("/")) for (const v of (m[2] || "").split("/")) out.add("i" + n.trim() + v.trim());
+    for (const x of f.matchAll(/(?:^| )(?:ل|لل)?(s2\d) ?(ultra|plus|fe)?(?= |$)/g)) out.add(x[1] + (x[2] || ""));
+    const sx = /(?:سامسونج|samsung|galaxy|جالاكسي) ?(?:galaxy|جالاكسي)? ?((?:s|a|m)\d{2,3}(?: ?\/ ?s?\d{2})*|z ?(?:fold|flip) ?\d) ?(ultra|plus|fe)?/g;
+    while ((m = sx.exec(f))) { const h = m[1][0]; for (const n of m[1].replace(/ /g, "").split("/")) { let k = /^[a-z]/.test(n) ? n : h + n; k = k.replace(/^a(\d{2})6$/, "a$1"); out.add(k + (m[2] || "")); } }
+    return out;
+  }
+  // «i17promax» ← «آيفون 17 برو ماكس»
+  const modelName = (k) => { const m = /^i(\d{2})(.*)$/.exec(k); if (m) return `آيفون ${m[1]}${{ promax: " برو ماكس", pro: " برو", plus: " بلس", air: " إير", e: "e" }[m[2]] || ""}`; const s = /^([asm]\d+|z(?:fold|flip)\d)(.*)$/.exec(k); return s ? `سامسونج ${s[1].toUpperCase().replace("ZFOLD", "Z Fold").replace("ZFLIP", "Z Flip")}${{ ultra: " Ultra", plus: " Plus", fe: " FE" }[s[2]] || ""}` : k; };
+  const has = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
+  const inch = (s) => { const m = /(\d{2}(?:\.\d)?) ?(?:بوصه|"|”|inch|'')/.exec(F(s).replace(/″/g, '"')); return m ? +m[1] : 0; };
+  function kindOf(p) { let v = kinds.get(p); if (v === undefined) kinds.set(p, (v = kind0(p))); return v; }
+  function kind0(p) {
+    const f = nm(p);
+    if (/كفر|جراب|واقي|حمايه|زجاج|حامل|شاحن|كابل|محول|سماع|airpods|homepod|ساعه|watch|لعبه|يد تحكم|حقيبه|شنطه|حبر|خرطوشه|قلم|لوحه مفاتيح|case|glass|buds|hybrid|halo|coehl|protect|حلقه/.test(f.slice(0, 60))) return "";
+    if (/ايباد|ipad|tab |تابلت|\bpad\b|باد (برو|se|\d)/.test(f) && !/باد سليم|ideapad/.test(f)) return "tablet";
+    if (/ايفون|iphone/.test(f)) return p.price >= 1500 ? "iphone" : "";
+    if (/(laptop|لابتوب|notebook|loq|vivobook|ideapad|ايديا باد|macbook|ماك بوك|thinkpad|omen|victus|nitro|aspire|yoga|xps|tuf gaming f|tuf gaming a|expertbook)/.test(f) && p.price >= 1500 && !/شاشه (lg|hp)|aio|الكل في/.test(f)) return "laptop";
+    if (/(هاتف|سامسونج|samsung|galaxy|redmi|ريدمي|honor|هونر|poco|بوكو|xiaomi|شاومي|motorola)/.test(f) && /(\d ?gb|جيجا|\/\d+|\+\d+)/.test(f) && p.price >= 300 && !/tv|laptop|لابتوب/.test(f)) return "phone";
+    if (p.price >= 900 && /^(هاتف|سامسونج|samsung|galaxy|هونر|honor|ريدمي|redmi|شاومي|xiaomi|poco)/.test(f) && models(p.name).size) return "phone";
+    if (/portal/.test(f)) return "";
+    if (/(playstation|بلايستيشن).*4( |$)/.test(f) && p.price >= 1500) return "ps4";
+    if (/(playstation|بلايستيشن|بلاي ستيشن).*(جهاز|digital|سليم|slim|pro)|جهاز (playstation|بلايستيشن)/.test(f) && p.price >= 1500) return "ps5";
+    if (/جهاز xbox/.test(f)) return "xbox";
+    if (/تلفزيون|^tcl|^mi tv/.test(f) && p.price >= 500) return "tv";
+    return "";
+  }
+  function fit(ix, p, need = "") { // قائمة [اسم الملحق، المنتج]، المتوفر فقط وبسعر معقول للجهاز
+    const A = avail(ix), k = kindOf(p), mk = models(p.name), out = [], f = nm(p);
+    const mid = (L) => { L.sort((a, b) => a.p.price - b.p.price); return L[Math.floor((L.length - 1) * (p.price >= 5000 ? 0.45 : 0.2))]; };
+    const put = (key, label, rx, ok = () => true, pickLow = false) => { if (need && need !== key) return; const L = A.filter((i) => { const n = nm(i.p); return rx.test(n) && i.p.id !== p.id && ok(n, i); }), x = pickLow ? L.sort((a, b) => a.p.price - b.p.price)[0] : mid(L); if (x && !out.some((o) => o[1].id === x.p.id)) out.push([label, x.p]); };
+    const same = (n, i) => has(mk, models(i.p.name));
+    if (k === "iphone" || k === "phone") {
+      const n = +(/i(\d{2})/.exec([...mk].join(" ")) || [])[1] || 0, sam = /samsung|سامسونج|galaxy/.test(f);
+      if (k === "iphone") put("charger", "شاحن أصلي", /محول طاقه (ابل|apple).*20/, () => true, true); else if (sam) put("charger", "شاحن أصلي", /محول سامسونج/, () => true, true); else put("charger", "شاحن سريع", /^شاحن .*(3\d|4\d|65|67) ?(w|واط)/, (x) => !/سياره|lightning|لاسلكي/.test(x), true);
+      if (need === "charger") { put("charger", "شاحن مع كابله، أوفر", k === "iphone" && n && n < 15 ? /شاحن.*اوروبي.*c (الي|to) l/ : k === "iphone" ? /شاحن.*اوروبي.*c (الي|to) c/ : /شاحن.*(45|35) ?(w|واط).*(كابل|cable)|45w.*(cable|كابل)/, (x) => !/سياره/.test(x), true); need = "cable"; put("cable", "كابل شحن", k === "iphone" && n && n < 15 ? /كابل.*(usb-c|type-c) ?(الي|to) ?lightning/ : /(كابل|cable).*(type-c|usb-c) ?(الي|to) ?(type-c|usb-c)/, (x) => !/audio|3\.5|hdmi|شبكه|displayport/.test(x), true); return out; }
+      if (mk.size) { put("case", "كفر", /كفر|جراب|case|skin|hybrid|coehl/, (x, i) => same(x, i) && !/عدسه|شاشه/.test(x)); put("protector", "حماية شاشة", /(واقي شاشه|زجاج|glass)/, (x, i) => same(x, i) && !/عدسه/.test(x)); }
+      if (need === "cable" || !sam) put("cable", "كابل شحن", k === "iphone" && n && n < 15 ? /كابل.*(usb-c|type-c) ?(الي|to) ?lightning/ : sam ? /كابل سامسونج.*type-c.*type-c/ : /(كابل|cable).*(type-c|usb-c) ?(الي|to) ?(type-c|usb-c)/, (x) => !/audio|3\.5|hdmi|شبكه|displayport/.test(x), true);
+      put("powerbank", "باور بانك", /باور ?بانك|powerbank/, (x) => /10000|5000|20000|10k/.test(x) && (k !== "iphone" || n < 12 || /mag|لاسلكي|مغناطيس/.test(x) || need === "powerbank"));
+      put("headphone", "سماعة", k === "iphone" ? /airpods/ : /سماع.*(لاسلكي|بلوتوث)|earbuds|wireless earphones/, (x) => !/كفر|جراب|gaming|العاب/.test(x));
+    } else if (k === "tablet") {
+      if (/ايباد|ipad/.test(f)) { put("charger", "شاحن أصلي", /محول طاقه (ابل|apple).*20/, () => true, true); put("pen", "قلم", /^قلم .*(ايباد|ipad|لمس|رقمي|stylus|pencil)|قلم (porodo|green)/, (x) => !/ترجمه/.test(x)); }
+      else put("charger", "شاحن", /محول سامسونج|^شاحن .*(3\d|4\d|65) ?(w|واط)/, (x) => !/سياره|lightning/.test(x), true);
+      put("headphone", "سماعة", /سماع.*لاسلكي|earbuds/, (x) => !/العاب|gaming/.test(x));
+    } else if (k === "laptop") {
+      const s = inch(p.name) || 15.6;
+      put("bag", "حقيبة", /حقيبه|شنطه|جراب لابتوب/, (x, i) => { const b = inch(i.p.name); return b >= s - 0.1 && b <= s + 2; });
+      put("mouse", "ماوس لاسلكي", /(ماوس|فاره|mouse).*(لاسلكي|wireless)/, (x) => !/باد|pad|لوحه|طقم/.test(x));
+      if (/rtx|gaming|قيمنق|العاب|legion|loq|tuf|omen|victus|nitro|predator/.test(f)) put("cooler", "قاعدة تبريد", /notebook cooler|حامل لابتوب.*تبريد|حامل تبريد/, (x) => !/xbox|ps5|بلايستيشن/.test(x)); else put("holder", "حامل", /^حامل لابتوب/);
+      put("adapter", "هب USB-C", /(^هب|hub|محطه توصيل).*(usb|type)/, () => true, true);
+    } else if (k === "ps4") { put("controller", "يد إضافية", /(يد تحكم|dualshock).*ps4|dualshock/); put("headphone", "سماعة ألعاب", /سماع.*العاب|gaming headset/); }
+    else if (k === "ps5") {
+      put("controller", "يد إضافية", /(يد تحكم|dualsense|controller).*(ps5|dualsense|بلايستيشن 5)|dualsense/, (x) => !/شاحن|قاعده|زناد|باقه|كفر|حامل/.test(x));
+      put("game", "لعبة", /^لعبه .*(بلايستيشن 5|ps5)/); put("headphone", "سماعة ألعاب", /سماع.*العاب|gaming headset/, (x) => !/laptop/.test(x)); put("charger", "قاعدة شحن لليد", /(شحن|شاحن|charg).*(dualsense|ps5)/, (x) => !/xbox|كابل/.test(x), true);
+    } else if (k === "xbox") { put("controller", "يد تحكم", /(يد|controller).*xbox/); put("headphone", "سماعة ألعاب", /سماع.*العاب|gaming headset/); }
+    else if (k === "tv") put("cable", "كابل HDMI", /كابل.*hdmi/, (x) => !/محول|type-c|usb-c|micro|mini/.test(x), true);
+    return out.slice(0, 4);
+  }
+  // «نبي سماعة» و«هاتف بألف»: المنتجات التي هي من النوع نفسه فعلاً، لا ملحقاته
+  const isMonitor = (n, p) => /شاشه|monitor/.test(n) && /\d ?(hz|هرتز)|monitor|شاشه (العاب|hp|lenovo|dell|lg|samsung|سامسونج)/.test(n) && !/luma|car play|لابتوب|laptop|aio|^جهاز|^هاتف|محمول|تلفزيون|tv/.test(n) && p.price >= 500;
+  const SPK = /flip|charge \d|jbl go|go \d|boombox|partybox|مكبر|speaker|clip|grip|xtreme|سبيكر|homepod|المحموله|party/, ACC = /حامل|كفر|جراب|غطاء|محول|حافظه|adapter|splitter|موزع|واقي|حمايه|ميكروفون|تنظيف|استبدال/;
+  const TYPE = {
+    phone: (n, p) => ["phone", "iphone"].includes(kindOf(p)), laptop: (n, p) => kindOf(p) === "laptop", tablet: (n, p) => kindOf(p) === "tablet", monitor: isMonitor,
+    tv: (n, p) => /(^تلفزيون|^tcl|tv \d{2}|\d{2}.*tv)/.test(n) && !/ktv|speaker|ستيك|stick|box|حامل|ريموت|portable|محمول|mah/.test(n) && p.price >= 500,
+    headphone: (n, p) => /سماع|earbud|earphone|headphone|headset|airpods|buds/.test(n) && !SPK.test(n) && !ACC.test(n) && p.price >= 25, speaker: (n) => SPK.test(n) && /سماع|مكبر|speaker|سبيكر|jbl|homepod/.test(n) && !/^لوح|^جهاز|earbud|freeclip|حامل|كفر|حقيبه|car|سياره|ميكروفون/.test(n),
+    charger: (n) => /^شاحن|^محول (سامسونج|طاقه (ابل|ugreen|powerology))|charger/.test(n) && !/سياره|car |لاسلكي|wireless|كاميرا|ساعه|لابتوب|بطاريات|مغناطيس/.test(n), powerbank: (n) => /باور ?بانك|power ?bank/.test(n) && !/كفر|حامل/.test(n),
+    watch: (n, p) => /^(ساعه|apple watch|samsung.*watch|smart ?watch|kies|.{0,20}smart ?watch)/.test(n) && !/شاحن|سوار ل|حائط|منبه/.test(n) && p.price >= 80, keyboard: (n) => /لوحه مفاتيح|keyboard/.test(n) && !/^ريموت|ايباد|ipad|كفر|غطاء|levelo|laptop|aio|intel core|ideacentre/.test(n), mouse: (n) => /^(ماوس|فاره)|gaming mouse|wireless mouse|optical mouse/.test(n) && !/باد|pad|لوحه|طقم|combo/.test(n),
+    printer: (n, p) => /^(طابعه|printer|.*laserjet|.*smart tank)/.test(n) && !/باركود|barcode|حراري|ايصال|xprinter|اكسبرنتر|حبر ل|خرطوشه/.test(n) && p.price >= 400, router: (n) => /راوتر|router|mifi/.test(n) && !/حامل/.test(n), camera: (n) => /^كاميرا|camera/.test(n) && !/حامل|حقيبه|عدسه|حمايه|واقي|protect/.test(n), bag: (n) => /^(حقيبه|شنطه|حقيبه ظهر)|backpack/.test(n) && !/سياره|بلايستيشن|playstation|ps5|مستحضرات/.test(n),
+  };
+  const type = (ix, k) => { const c = ix.types || (ix.types = {}); return c[k] || (c[k] = type0(ix, k)); };
+  const type0 = (ix, k) => (TYPE[k] ? avail(ix).filter((i) => TYPE[k](nm(i.p), i.p)).map((i) => i.p).sort((a, b) => a.price - b.price) : []);
+  // شاشة وكيبورد وماوس مع التجميعة
+  function desk(ix, total = 8000) {
+    const A = avail(ix), pick = (rx, no, lo, hi) => { const L = A.filter((i) => { const n = nm(i.p); return rx.test(n) && !no.test(n) && i.p.price >= lo && i.p.price <= hi; }).sort((a, b) => a.p.price - b.p.price); return L[Math.floor((L.length - 1) * (total >= 11000 ? 0.5 : 0.25))]?.p; };
+    const S = type(ix, "monitor"), screen = [...S].reverse().find((p) => p.price <= total * 0.19) || S[0];
+    return [["شاشة", screen], ["لوحة مفاتيح", pick(/لوحه مفاتيح|keyboard/, /ماوس|فاره|طقم|ايباد|كفر|غطاء/, 80, 600)], ["ماوس", pick(/ماوس|فاره|gaming mouse/, /باد|سجاده|لوحه|طقم|pad/, 40, 350)], ["سماعة ألعاب", pick(/سماع.*العاب|gaming headset/, /حامل/, 70, 500)]].filter((x) => x[1]);
+  }
+
+  const labelOf = (p) => { const x = part({ p }); return x && LABEL[x.t] ? `${LABEL[x.t]}: ${x.title || short(p)}` : short(p); };
+
+  return { type, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
 })();
 // عقل المساعد: يدير المحادثة من التحية إلى الطلب. نفس الملف يعمل في القنوات وفي صفحة التجربة.
 // الذكاء الاصطناعي يفهم الكلام ويختار الخطوة. الأسعار والتوفر والروابط تأتي من الكتالوج وحده.
@@ -337,6 +566,14 @@ const Brain = (() => {
   const PICK = [/^(1|١|واحد|الاول|الاولي|رقم 1|رقم واحد)$/, /^(2|٢|اثنين|الثاني|الثانيه|رقم 2|رقم اثنين)$/, /^(3|٣|ثلاثه|الثالث|الثالثه|رقم 3|رقم ثلاثه)$/, /^(4|الرابع|رقم 4)$/];
 
   const count = (s) => { const f = F(s), m = /(?:^| )(\d{1,2}) ?(?:حبات|حبه|قطع|قطعه)( |$)/.exec(f); return m ? +m[1] : /(^| )(حبتين|قطعتين|زوز|ثنتين|تنتين)( |$)/.test(f) ? 2 : /(^| )(ثلاث|تلات|ثلاثه|تلاته) (حبات|قطع)( |$)/.test(f) ? 3 : 0; };
+  // بحث يحترم الموديل: كفر «17 برو» لا يظهر لمن طلب «17 برو ماكس»
+  const srch = (ix, q, n) => {
+    const mk = Advisor.models(q); if (!mk.size) return N.search(ix, q, n);
+    const r = N.search(ix, q, 60), hits = r.hits.filter((h) => { const m = Advisor.models(h.name); if (!m.size) return !/(كفر|جراب|واقي|زجاج)/.test(F(h.name)); for (const a of mk) for (const b of m) if (a === b || (Advisor.kindOf(h) && b.startsWith(a))) return true; return false; });
+    return { ...r, hits: hits.slice(0, n) };
+  };
+  // خيارات بمستويات أسعار مختلفة، حتى يرى المحتار الفرق
+  const spread = (hits, n, top) => { const L = [...hits].sort((a, b) => a.price - b.price); if (L.length <= n) return L; const q = top ? [0.35, 0.7, 1] : [L.length > 20 && L[0].price < 500 ? 0.2 : 0.08, 0.5, 0.85], at = n === 3 ? q : Array.from({ length: n }, (_, i) => i / (n - 1)); return [...new Set(at.map((x) => Math.round(x * (L.length - 1))))].map((i) => L[i]); };
   const txt = (text, wa) => ({ t: "text", text, wa: wa || "" });
   const wa = (msg) => `https://wa.me/${N.CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
   const talk = (src, about) => wa(`السلام عليكم، ${about ? "أريد هذا المنتج من" : "أريد الطلب من"} النخبة للإلكترونات.\n${about ? `المنتج: ${about.name}\nالسعر: ${about.price_text}\n${about.url}` : "المنتج: "}\nالمدينة: \nالمصدر: ${src}`);
@@ -388,7 +625,7 @@ const Brain = (() => {
       const who = /^(\S+(?:\s\S+){0,2})\s+من\s+(.+)$/.exec(part); // «سالم من سبها»
       if (who && !o.name && !o.city && cityIn(who[2]) && !/^(التوصيل|توصيل|الشحن|كم|بكم|قداش|حي|شارع|قرب)/.test(F(who[1]))) { o.name = who[1]; o.city = cityIn(who[2]); continue; }
       const words = part.split(/\s+/).length, c = cityIn(part);
-      if (c && !o.city && words <= 3 && (step !== "address" || words === 1)) { o.city = c; continue; }
+      if (c && !o.city && words <= 3 && (step !== "address" || words === 1)) { o.city = c; if (words > 1 && /(^| )(شارع|حي|قرب|جنب|خلف|امام|مقابل|طريق|عماره|منطقه|محله)( |$)/.test(F(part))) left.push(part); continue; }
       left.push(part);
     }
     if (left.length === 1 && step && step !== "phone" && !o[step]) o[step] = left[0];
@@ -447,24 +684,31 @@ const Brain = (() => {
     return [{ ...txt(say + late(now), seek(st.src, kind, full)), cta: "تكلّم مع موظف", ask: [kind, full], more: [{ caption: "تصفّح موقعنا", url: sec ? `${SHOP}/category/${sec[1]}` : SHOP }] }, ...resume(st)];
   }
 
-  function showHits(st, hits, lead, miss = "") { // miss: ما طلبه الزبون ولم نجده بالضبط
-    delete st.miss;
+  function showHits(st, hits, lead, miss = "", up = null) { // miss: ما طلبه الزبون ولم نجده بالضبط، up: خيار أعلى بقليل من الميزانية
+    delete st.miss; delete st.b; delete st.add; delete st.q; const labels = hits.tier && hits.length === 3 ? { labels: ["1. اقتصادي", "2. متوسط", "3. أعلى"] } : {};
     st.hits = hits.map((h) => h.id); st.step = "";
     const ok = hits.some((h) => h.available);
     const tail = hits.length > 1 ? "اكتب رقم المنتج الذي يعجبك لأجهّز طلبك." : ok ? "هل أجهّز لك الطلب؟" : "";
+    if (up?.price && !hits.some((h) => h.id === up.id) && hits.length < 4) { hits = [...hits, up]; st.hits = hits.map((h) => h.id); return [txt(lead), { t: "cards", hits }, txt(`رقم ${hits.length} أعلى من ميزانيتك بـ ${N.money(up.price - up.over)}، وضعته للمقارنة إن أردت رفعها.\nاكتب رقم المنتج الذي يعجبك لأجهّز طلبك.`)]; }
     const gone = hits.find((h) => !h.available), help = { cta: "تكلّم مع موظف" };
     if (gone && (!ok || hits[0] === gone)) return [txt(lead), { t: "cards", hits }, { ...txt(`${ok ? tail + "\n" : ""}وإن أردت «${gone.name.slice(0, 60)}» نفسه، فاضغط الزر واسأل الموظف متى يتوفر.`.replace(/^وإن أردت «(.*)» نفسه، فاضغط/, "اضغط"), seek(st.src, "stock", gone)), ...help, ask: ["stock", String(gone.id)] }];
     if (miss) return [txt(lead), { t: "cards", hits }, { ...txt(`${tail}\nوإن أردت «${miss}» نفسه، فاضغط الزر واسأل موظفنا.`), wa: seek(st.src, "product", miss), ...help, ask: ["product", miss] }];
-    return [txt(lead), { t: "cards", hits }, ...(tail ? [txt(tail)] : [])];
+    return [txt(lead), { t: "cards", hits, ...labels }, ...(tail ? [txt(tail)] : [])];
   }
   function find(ix, q, max) { // المتوفر أولاً، ولا نترك الزبون أمام منتج نفد فقط
-    let r = N.search(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    let r = srch(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    const T = r.terms.length === 1 ? Advisor.type(ix, r.terms[0]) : []; // طلب عام: خيارات من النوع نفسه بمستويات أسعار مختلفة
+    if (T.length) {
+      const L = r.max ? T.filter((p) => p.price <= r.max) : T, up = r.max >= 300 && T.find((p) => p.price > r.max && p.price <= r.max * 1.3);
+      if (L.length) return { ...r, exact: true, off: false, hits: r.max ? spread(L.filter((p) => p.price >= r.max * 0.4).length >= 3 ? L.filter((p) => p.price >= r.max * 0.4) : L, 3, true).reverse().map(N.view) : L.length > 3 ? Object.assign(spread(L, 3).map(N.view), { tier: 1 }) : L.map(N.view), wide: !r.max && L.length > 3, up: up ? N.view(up) : null };
+      return { ...r, exact: true, off: false, over: r.max, hits: T.slice(0, 3).map(N.view) };
+    }
     if (r.max && (!r.hits.length || r.off)) { // لا شيء بهذه الميزانية: الأرخص من النوع نفسه، لا ملحقاته
-      const all = N.search(ix, r.terms.join(" "), 60), ok = all.off ? [] : all.hits.filter((h) => h.available).sort((a, b) => a.price - b.price).slice(0, 3);
+      const all = srch(ix, r.terms.join(" "), 60), ok = all.off ? [] : all.hits.filter((h) => h.available).sort((a, b) => a.price - b.price).slice(0, 3);
       if (ok.length) return { ...all, max: r.max, over: r.max, hits: ok };
     }
     if (r.hits.length && r.exact && !r.hits.some((h) => h.available)) {
-      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near && r.kind ? N.search(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
+      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near && r.kind ? srch(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
       if (alt.length) return { ...r, hits: [r.hits[0], ...alt.slice(0, 2)], out: true };
       return { ...r, out: true };
     }
@@ -473,21 +717,29 @@ const Brain = (() => {
   function lead(r) {
     if (r.over) return `لم أجد ضمن ${N.money(r.over)}. هذا أرخص ما لدينا:`;
     if (r.out) return r.hits.some((h) => h.available) ? "المنتج الذي طلبته نفدت كميته الآن. هذا هو، ومعه بديل متوفر:" : "وجدته، لكن كميته نفدت الآن.";
+    if (r.wide) return "هذه خيارات بثلاثة مستويات أسعار. قل لي ميزانيتك واستعمالك وأرشّح لك الأنسب:";
+    if (r.max && r.exact) return `أفضل ما لدينا ضمن ${N.money(r.max)}:`;
     return r.exact ? (r.hits.length > 1 ? "هذا ما وجدته لك:" : "وجدته لك:") : "لم أجد المطلوب بالضبط، وهذا أقرب ما لدينا:";
   }
 
   function begin(ix, st, id, text = "") { // الزبون اختار منتجاً
     const h = byId(ix, id), n = count(text); if (!h) return [txt(SAY.what)];
-    st.o = { ...(st.o || {}), pid: h.id, qty: n > 0 && n < 100 ? n : 1 }; st.hits = [h.id];
+    st.o = { ...(st.o || {}), pid: h.id, qty: n > 0 && n < 100 ? n : 1 }; delete st.o.more; delete st.o.kit; delete st.b; delete st.add; st.hits = [h.id];
+    const extra = h.available ? Advisor.fit(ix, h) : [];
+    if (extra.length) { // البائع الشاطر يعرض ما يناسب الجهاز نفسه
+      const out = proceed(ix, st, ""), ask = out[0].text; st.add = extra.map((x) => x[1].id);
+      return [txt(`اختيار جميل: ${h.name}\nالسعر: ${h.price_text}${st.o.qty > 1 ? `\nالكمية: ${st.o.qty}` : ""}\n\nوهذه تناسبه من عندنا:`), { t: "cards", hits: extra.map((x) => N.view(x[1])), labels: extra.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(`لإضافة شيء منها اكتب «أضف 1» أو «أضف الكل».\n${ask}`)];
+    }
     return proceed(ix, st, (h.available ? `اختيار جميل: ${h.name}\nالسعر: ${h.price_text}${st.o.qty > 1 ? `\nالكمية: ${st.o.qty}` : ""}` : `${h.name}\nالسعر: ${h.price_text}\nنفدت كميته الآن، وأسجّل طلبك ليخبرك الموظف إن كان سيتوفر.`));
   }
   function proceed(ix, st, head = "") {
     const o = st.o, miss = ORDER.filter((k) => !o[k]), pre = head ? head + "\n\n" : "";
     if (miss.length === 4) { st.step = "name"; return [txt(pre + "لأجهّز طلبك أرسل لي: اسمك، ورقم هاتفك، ومدينتك، وعنوانك. تستطيع كتابتها في رسالة واحدة.")]; }
     if (miss.length) { st.step = miss[0]; return [txt(pre + ASK[miss[0]])]; }
-    const r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, source: st.src });
+    const r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, more: o.more, kit: o.kit, source: st.src });
     if (!r.ok) { if (r.missing) { r.missing.forEach((k) => delete o[k]); return proceed(ix, st, head); } st.step = ""; return [txt(SAY.none, talk(st.src))]; }
     st.step = "confirm"; const s = N.shipping(o.city);
+    if (r.list) return [txt(`${pre}راجع طلبك:\n${r.list.map((x, i) => `${i + 1}. ${o.kit ? Advisor.labelOf(x.v) : Advisor.short(x.v)}${x.q > 1 ? ` × ${x.q}` : ""}: ${N.money(x.v.price * x.q)}`).join("\n")}\nالمجموع: ${N.money(r.total)}\n\nالاسم: ${o.name}\nالهاتف: ${o.phone}\nالمدينة: ${s.city}\nالعنوان: ${o.address}\n\n${s.text}\n\nهل البيانات صحيحة؟ اكتب «نعم» لإرسال الطلب، أو «احذف 2» لحذف منتج، أو اكتب ما تريد تعديله.`)];
     return [txt(`${pre}راجع طلبك:\n${r.product.name}\nالسعر: ${r.product.price_text}${o.qty > 1 ? `\nالكمية: ${o.qty}` : ""}\nالاسم: ${o.name}\nالهاتف: ${o.phone}\nالمدينة: ${s.city}\nالعنوان: ${o.address}\n\n${s.text}\n\nهل البيانات صحيحة؟ اكتب «نعم» لإرسال الطلب، أو اكتب ما تريد تعديله.`)];
   }
   function put(st, f) { // نحفظ ما هو صحيح فقط
@@ -501,9 +753,9 @@ const Brain = (() => {
     return n;
   }
   function done(ix, st, now) {
-    const o = st.o, r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, source: st.src });
+    const o = st.o, r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, more: o.more, kit: o.kit, source: st.src });
     if (!r.ok) return proceed(ix, st);
-    st.step = ""; st.hits = []; delete o.pid; delete o.qty;
+    st.step = ""; st.hits = []; for (const k of ["pid", "qty", "more", "kit"]) delete o[k]; delete st.b; delete st.add;
     const out = [{ t: "order", text: "طلبك جاهز. اضغط الزر ليفتح واتساب ورسالتك مكتوبة، ثم اضغط إرسال. يؤكد لك الموظف السعر النهائي والتوصيل." + late(now), wa: r.wa_link, message: r.message, cta: "أرسل طلبي الآن" }];
     return promo(st, out);
   }
@@ -517,12 +769,111 @@ const Brain = (() => {
   const resume = (st) => (ORDER.includes(st.step) ? [txt("نكمل طلبك: " + ASK[st.step])] : st.step === "confirm" ? [txt("هل أرسل الطلب؟ اكتب «نعم» أو ما تريد تعديله.")] : []);
 
   const ASKS = /^(كم|بكم|قداش|وين|فين|اين|هل|شن|شنو|شنهو|ما هو|ما هي|كيف|متي|امتي|وقتاش|ليش|علاش|عندكم|عندك|توصلو|توصلوا|تقبلو|تقبلوا|تقدرو|تقدروا|فيه|في توصيل|ينفع|يصير|نقدر)( |$)/;
+  // ---------------- التجميعة ----------------
+  const BUILD = /تجميع|(نجمع|اجمع|نركب|نبني|ابني|بناء|بيلد) \S*( \S+)?(جهاز|كمبيوتر|بي سي|pc)|قطع (كمبيوتر|بي سي|pc)|(كمبيوتر|بي سي|pc) (قيمنق|جيمنج|قيمينق|gaming|العاب|للالعاب|مونتاج|للمونتاج)|(^| )(بي سي|pc) (مكتبي|للشغل|للعمل|للتصميم|كامل)/;
+  const M = N.money, name1 = (k) => [k.gpu?.title, `معالج ${k.cpu.title.replace(/^(Intel|AMD) /, "")}`, `رام ${k.gb} جيجا`].filter(Boolean).join("، ");
+  function alternatives(ix, use, budget) { // ميزانية لا تكفي تجميعة: بدائل حقيقية ضمنها
+    const L = ix.products.filter((p) => p.stock === "available" && p.price <= budget && p.price >= budget * 0.35), k = (p) => Advisor.kindOf(p);
+    const a = L.filter((p) => (use === "work" ? k(p) === "laptop" : ["ps5", "xbox", "laptop"].includes(k(p)))).sort((x, y) => (use === "work" ? 0 : (k(x) === "laptop") - (k(y) === "laptop")) || y.price - x.price);
+    return a.slice(0, 3).map(N.view);
+  }
+  function kit(ix, st, text, now, extra = {}) {
+    const o = { ...Advisor.wishes(text, st.b), ...extra }; for (const k of ["ids", "t", "up", "dn", "ask", "short"]) delete o[k];
+    const start = !st.b; st.hits = []; st.step = ""; delete st.miss; delete st.add; let note = "";
+    if (o.ig) { const hv = o.have.filter((x) => x !== "gpu"), a = Advisor.build(ix, { ...o, budget: 0 }), b = Advisor.build(ix, { ...o, budget: 0, ig: 0, have: hv }); if (b.min && (!a.min || b.min.total < a.min.total)) { note = "المعالجات الموفّرة عندنا تحتاج كرت شاشة، فأوفر تجميعة تكون معه.\n"; delete o.ig; if (hv.length) o.have = hv; else delete o.have; } }
+    let r = Advisor.build(ix, o);
+    if (r.none && r.near) { note = `كرت ${o.gpu.replace(/^(rtx|gtx|rx)/, (x) => x.toUpperCase() + " ").replace(/ti/, " Ti").replace("super", " Super").replace("xt", " XT")} غير متوفر عندنا الآن، وأقرب كرت متوفر ${r.near.title}.\n`; o.gpu = r.near.key; r = Advisor.build(ix, o); }
+    if (r.none && r.wanted) { note = "القطعة التي ذكرتها غير متوفرة لتجميعة متوافقة الآن، فاخترت أقرب بديل.\n"; delete o.gpu; delete o.cpu; r = Advisor.build(ix, o); }
+    if (r.none) { st.b = undefined; return missing(st, text, now, { kind: "product", item: "تجميعة كمبيوتر", section: "gaming" }); }
+    if (r.ask && (o.gpu || o.cpu || o.have)) { o.budget = Math.ceil((r.min.total * 1.12) / 50) * 50; o.auto = 1; r = Advisor.build(ix, o); }
+    if (r.ask) { st.b = { ...o, ask: 1 }; return [txt(`${start ? "أكيد، أرتّب لك تجميعة كاملة ومتوافقة من القطع المتوفرة عندنا.\n" : ""}كم ميزانيتك تقريباً؟${o.use ? "" : " وهل هي للألعاب أو للمونتاج والعمل؟"}\nللعلم: أرخص تجميعة ${o.use === "work" ? "" : "ألعاب "}كاملة الآن بـ ${M(r.min.total)}، وأقواها بـ ${M(r.max.total)}.`)]; }
+    if (r.short) {
+      const alt = alternatives(ix, o.use, o.budget); st.b = { ...o, short: r.min.total }; st.hits = alt.map((h) => h.id);
+      const say = `${note}بصراحة، ${M(o.budget)} لا تكفي تجميعة ${o.have ? "" : "كاملة "}${o.gpu ? `بكرت ${r.min.gpu.title}` : "متوافقة"}. أرخصها من قطعنا الآن ${M(r.min.total)} (${name1(r.min)}).\nإن رفعت ميزانيتك ${M(r.short)} أعرضها لك: اكتب «ارفعها».`;
+      return alt.length ? [txt(`${say}\n\nأو هذه بدائل جاهزة ضمن ميزانيتك:`), { t: "cards", hits: alt }, txt("اكتب رقم ما يعجبك، أو «ارفعها» لعرض التجميعة.")] : [{ ...txt(say, talk(st.src)), cta: "تكلّم مع موظف" }];
+    }
+    const k = r.kit, L = Advisor.items(k), left = o.budget - k.total, vs = (x) => [x.gpu && x.gpu.key !== k.gpu?.key && `كرت ${x.gpu.title}`, x.cpu.key !== k.cpu.key && `معالج ${x.cpu.title.replace(/^(Intel|AMD) /, "")}`, x.gb !== k.gb && `رام ${x.gb} جيجا`].filter(Boolean).join(" و") || "تخزين أكبر";
+    const auto = o.auto, step = extra.step; delete o.auto; delete o.step; if (auto) delete o.budget;
+    st.b = { ...o, ids: L.map((x) => [x.p.id, x.q]), t: k.total, ...(r.up ? { up: r.up.total } : {}), ...(r.down ? { dn: r.down.total } : {}) };
+    const lead1 = `${note}رتّبت لك ${o.use === "work" ? "تجميعة للعمل والمونتاج" : "تجميعة ألعاب"}${auto || step ? "" : ` ضمن ${M(o.budget)}`} من القطع المتوفرة الآن:\n\n${L.map((x) => `${x.label}: ${x.title}، ${M(x.p.price * x.q)}`).join("\n")}\n\nالمجموع: ${M(k.total)}`;
+    const tips = [k.gpu && o.use !== "work" && `مناسبة ${k.gpu.res.replace(/^ال/, "لل")}.`, "القطع متوافقة حسب مواصفاتها، ويراجعها الموظف قبل البيع.", o.have?.includes("gpu") && !o.ig && "اذكر للموظف موديل كرتك ليتأكد من مزود الطاقة وطول الكيس.",
+      r.top && !auto && !step && left > 300 ? `هذه أقوى تجميعة من المتوفر عندنا، فلا داعي لصرف كل ميزانيتك.` : !auto && !step && left >= 300 && `يبقى من ميزانيتك ${M(left)}: ${left >= (Advisor.desk(ix, k.total).find((x) => x[0] === "شاشة")?.[1].price || 1e9) ? "تكفي لشاشة أو لكيبورد وماوس وسماعة" : "تكفي لكيبورد وماوس"}.`,
+      r.up && `أقوى: بـ ${M(r.up.total)} (${auto || step ? `زيادة ${M(r.up.total - k.total)} عن هذه` : `أعلى من ميزانيتك بـ ${M(r.up.total - o.budget)}`}) تحصل على ${vs(r.up)}.`, r.down && `أوفر: بـ ${M(r.down.total)} مع ${vs(r.down)}.`].filter(Boolean);
+    return [txt(lead1), { t: "cards", hits: L.map((x) => N.view(x.p)), labels: L.map((x) => x.label), kit: 1 }, txt(`${tips.join("\n")}\n\nاكتب «نعم» لأجهّز طلبها${r.up ? "، أو «أقوى»" : ""}${r.down ? "، أو «أرخص»" : ""}، أو اذكر ميزانية أخرى.`)];
+  }
+  function takeKit(ix, st) { // الزبون وافق على التجميعة
+    const ids = st.b.ids; st.o = { ...(st.o || {}), pid: ids[0][0], qty: ids[0][1], more: ids.slice(1), kit: 1 }; const t = st.b.t;
+    const d = Advisor.desk(ix, t); st.add = d.map((x) => x[1].id); st.hits = [];
+    return { t, d };
+  }
+  const sum = (ix, o) => [[o.pid, o.qty || 1], ...(o.more || [])].reduce((a, [id, q]) => a + (byId(ix, id)?.price || 0) * q, 0);
+  function buyKit(ix, st) {
+    const { t, d } = takeKit(ix, st), out = proceed(ix, st, ""), head = `ممتاز، جهّزت لك التجميعة كاملة بـ ${M(t)}.`;
+    return d.length ? [txt(`${head}\nوتحتاج معها إن لم تكن عندك:`), { t: "cards", hits: d.map((x) => N.view(x[1])), labels: d.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(`لإضافة شيء منها اكتب «أضف 1» أو «أضف الكل».\n${out[0].text}`)] : [txt(`${head}\n\n${out[0].text}`)];
+  }
+  function kitTalk(ix, st, text, f, words, now) { // تعديل التجميعة المعروضة
+    const b = st.b, money = Advisor.budgetIn(text);
+    if (b.short && (RX.yes.test(f) || /(ارفع|نرفع|زيد|اعرض|وريني)/.test(f)) && words <= 5) return kit(ix, st, "", now, { budget: money || b.short, step: money ? 0 : 1 });
+    if (b.ask && (money || /العاب|قيمنق|جيمنج|مونتاج|عمل|شغل|تصميم|برمجه/.test(f))) return kit(ix, st, text, now);
+    if (!b.ids) return null;
+    if ((RX.yes.test(f) || RX.want.test(f) || /^(نبي|ناخذ|خذيت)(ها|هم)?$/.test(f)) && words <= 4 && !money) return buyKit(ix, st);
+    if (/(ارخص|اوفر|خفض|نقص|اقل|نزل)/.test(f) && words <= 6 && !money) return b.dn ? kit(ix, st, "", now, { budget: b.dn, step: 1 }) : [txt(`هذه أوفر تجميعة متوافقة بنفس المستوى الآن (${M(b.t)}). إن كان عندك قطعة جاهزة مثل الكيس أو التخزين فقل لي «عندي كيس» وأحذفها من السعر.`)];
+    if (/(اقوي|احسن|افضل|ارفع|اعلي|زيد)/.test(f) && words <= 6 && !money) return b.up ? kit(ix, st, "", now, { budget: b.up, step: 1 }) : [txt(`هذه أقوى تجميعة متوافقة من المتوفر عندنا الآن (${M(b.t)}). اكتب «نعم» لأجهّز طلبها.`)];
+    if (/(^| )(بكم|قداش|كم) /.test(f) && !money) return null;
+    const w = Advisor.wishes(text, b), key = (x) => JSON.stringify([x.budget || 0, x.use || "", x.have || [], x.gpu || "", x.cpu || "", x.white || 0, x.ig || 0]);
+    return words <= 10 && key(w) !== key(b) ? kit(ix, st, text, now) : null;
+  }
+
+  // ---------------- ملحقات تناسب جهاز الزبون ----------------
+  const NEED = [["charger", /شاحن|شواحن|راس/], ["cable", /كابل|كيبل|سلك|وصله/], ["case", /كفر|جراب|غلاف|بيت/], ["protector", /حمايه|لاصق|لزقه|سكرين|زجاج|واقي/], ["powerbank", /باور ?بانك|بانك/], ["headphone", /سماع/], ["bag", /حقيبه|شنطه/], ["mouse", /ماوس|فاره/], ["controller", /يد|دراع|تحكم/], ["game", /لعبه|العاب/]];
+  const FITS = /(مناسب|يناسب|تناسب|يصلح|يركب|متوافق|ملحقات|اكسسوارات|اكسسوار|لوازم|شن (ناخذ|نحتاج|نشري|نشتري) (معاه|معاها|مع))/;
+  function fitTalk(ix, st, text, now, device = "") {
+    const f = F(text), need = (NEED.find(([, rx]) => rx.test(f)) || [""])[0], cur = st.o?.pid ? byId(ix, st.o.pid) : st.hits?.length === 1 ? byId(ix, st.hits[0]) : null;
+    let p = null; for (const s of [device, text]) if (!p && s && Advisor.models(s).size) p = { id: 0, price: 2500, name: Advisor.modelName([...Advisor.models(s)].pop()) };
+    if (!p && cur && Advisor.kindOf(cur)) p = cur;
+    if (!p) { const h = srch(ix, clean(device, 60) || itemOf(text) || text, 8).hits.find((x) => Advisor.kindOf(x)); if (h) p = h; }
+    if (!p || !Advisor.kindOf(p)) return null;
+    const L = Advisor.fit(ix, p, need); if (!L.length) return need ? missing(st, text, now, { kind: "product", section: "accessories" }) : null;
+    st.add = L.map((x) => x[1].id); st.hits = L.map((x) => x[1].id); if (!ORDER.includes(st.step) && st.step !== "confirm") st.step = "";
+    const dev = p.id ? Advisor.short(p) : p.name;
+    return [txt(need ? `هذا ما يناسب ${dev} من عندنا:` : `هذه أهم ملحقات ${dev} من عندنا:`), { t: "cards", hits: L.map((x) => N.view(x[1])), labels: L.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(st.o?.pid ? "لإضافتها إلى طلبك اكتب «أضف 1» أو «أضف الكل»." : need && L.length > 1 ? "اكتب رقم ما يعجبك لأجهّز طلبك، أو «أضف 1 و 3» لأكثر من منتج." : L.length > 1 ? "اكتب «أضف 1» أو «أضف الكل» لأجهّز طلبك." : "هل أجهّز لك الطلب؟"), ...(st.o?.pid ? resume(st) : [])];
+  }
+
+  // ---------------- الإضافة إلى الطلب والحذف منه ----------------
+  const ORD = [["1", "الاول", "الاولي", "واحد"], ["2", "الثاني", "الثانيه", "اثنين"], ["3", "الثالث", "الثالثه", "ثلاثه"], ["4", "الرابع", "الرابعه", "اربعه"]];
+  function put2(ix, st, ids) {
+    if (st.b?.ids && !st.o?.pid) takeKit(ix, st);
+    const o = st.o || (st.o = {}), got = []; for (const id of ids) { const h = byId(ix, id); if (!h) continue; got.push(h); if (!o.pid) { o.pid = h.id; o.qty = 1; continue; } if (o.pid === h.id) { o.qty = (o.qty || 1) + 1; continue; } o.more = o.more || []; const e = o.more.find((x) => x[0] === h.id); if (e) e[1]++; else if (o.more.length < 14) o.more.push([h.id, 1]); }
+    if (!got.length) return null; st.add = (st.add || []).map((x) => (ids.includes(x) ? 0 : x)); if (!st.add.some(Boolean)) delete st.add; // الأرقام التي رآها الزبون لا تتغير if (st.hits?.length) st.hits = [];
+    return proceed(ix, st, `أضفت إلى طلبك: ${got.map((h) => `${Advisor.short(h)} (${h.price_text})`).join("، ")}.\nالمجموع الآن: ${M(sum(ix, o))}`);
+  }
+  function cart(ix, st, text, f, words) {
+    let m = /^(?:و ?)?(اضف|اضيف|ضيف|ضيفلي|اضفلي|ضيفها|اضفها|زيد|زيدلي|حط|حطلي)(?: (?:لي|معاه|معاها|رقم))*(?: (.+))?$/.exec(f);
+    const bare = !m && st.add && st.step === "name" && /^[1-4](( |,|و|و )+[1-4])*$/.test(f); if (bare) m = [f, "", f];
+    if (m && (st.add || st.o?.pid || st.b?.ids)) {
+      const rest = (m[2] || "").trim(), weak = /^زيد/.test(m[1] || ""), A = st.add || [];
+      if (A.some(Boolean) && (/^(ها|الكل|كلهم|كلها|الجميع|كل|كل شي|كلو)$/.test(rest) || (!rest && !weak))) return put2(ix, st, A.filter(Boolean));
+      const w = rest.split(/[ ,]+| و/).map((x) => x.replace(/^و(?=\S)/, "")), ix1 = ORD.map((o, i) => (w.some((x) => o.includes(x)) ? i : -1)).filter((i) => i >= 0 && A[i]); if (ix1.length && w.length <= 6) return put2(ix, st, ix1.map((i) => A[i]));
+      if (rest) { const t = N.parse(rest).terms, w = rest.split(" ").map((x) => x.replace(/^(ال|و)/, "")).filter((x) => x.length > 1), need = NEED.find(([, rx]) => rx.test(rest))?.[1], hit = A.filter((id) => { const p = id && byId(ix, id); return p && ((t.length && t.some((x) => N.parse(p.name).terms.includes(x))) || w.some((x) => F(p.name).split(" ").includes(x)) || need?.test(F(p.name))); }); if (hit.length === 1) return put2(ix, st, hit); }
+      if (rest && !weak && !/ميزاني/.test(rest)) { const r = find(ix, rest), L = r.hits.filter((h) => h.available); if (L.length && (st.o?.pid || st.b?.ids)) { if (st.b?.ids && !st.o?.pid) takeKit(ix, st); const step = st.step; st.add = L.map((h) => h.id); st.hits = []; st.step = step || "name"; return [txt("اختر ما أضيفه إلى طلبك:"), { t: "cards", hits: L }, txt("اكتب «أضف 1» مثلاً، أو أكمل بياناتك لنكمل الطلب.")]; } }
+    }
+    m = /^(احذف|حذف|شيل|نحي|حيد|امسح|بلا) (?:لي |رقم )?(.+)$/.exec(f);
+    if (m && st.o?.pid && st.o.more?.length) {
+      const o = st.o, L = [[o.pid, o.qty || 1], ...o.more], n = +m[2]; let i = n >= 1 && n <= L.length ? n - 1 : -1; if (i < 0) { const t = N.parse(m[2]).terms; i = L.findIndex(([id]) => { const p = byId(ix, id); return p && t.length && t.every((x) => N.parse(p.name).terms.includes(x)); }); }
+      if (i >= 0) { const [gone] = L.splice(i, 1), h = byId(ix, gone[0]); o.pid = L[0][0]; o.qty = L[0][1]; o.more = L.slice(1); return proceed(ix, st, `حذفت ${Advisor.labelOf(h)}. المجموع الآن: ${M(sum(ix, o))}`); }
+    }
+    if (st.add && ORDER.includes(st.step)) { if (/^(لا|لالا|لا لا|لا شكرا|لا خلاص)$/.test(f) || /^(بدون|بلا) (اضافات|شي|شيء)$|^لا (شكرا|ما نبيش|بدون).*$/.test(f)) { delete st.add; return proceed(ix, st, "حاضر، بدون إضافات."); } if (RX.yes.test(f) && words <= 2) return [txt("أي ملحق أضيف؟ اكتب «أضف 1» مثلاً، أو أرسل اسمك ورقم هاتفك ومدينتك وعنوانك لنكمل.")]; }
+    return null;
+  }
+
   const miss = (r, text) => (r.exact || r.over || r.out ? "" : itemOf(text));
   // ردود لا تحتاج ذكاء اصطناعياً، وهي أيضاً البديل عند انقطاعه
   function rules(ix, st, text, now, sure) {
     const f = F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ").trim(), choice = f.replace(/^((خلاص|باهي|تمام|طيب|اوكي|نبي|ابي|ابغي|اريد|نريد|عطيني|اعطيني|هات|اختار|نختار|خذيت|ناخذ|بناخذ|اطلب|نطلب|عجبني|عجبتني|عاجبني|عاجبتني)\s+)+/, "").replace(/^(حبتين|قطعتين|زوز|\d{1,2} (حبات|قطع|حبه|قطعه))\s+(من\s+)?/, ""), ordering = ORDER.includes(st.step), words = f.split(" ").length;
     const asks = /[؟?]/.test(text) || (words > 1 && ASKS.test(f)); // سؤال، ولو بلا علامة استفهام
-    if (RX.no.test(f) && words <= 3) { if (st.step || st.o?.pid) { st.step = ""; st.hits = []; if (st.o) { delete st.o.pid; delete st.o.qty; } return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
+    const c = cart(ix, st, text, f, words); if (c) return c;
+    if (st.b && !ordering && st.step !== "confirm") { const k = kitTalk(ix, st, text, f, words, now); if (k) return k; }
+    if ((RX.no.test(f) && words <= 3) || /^(لا |خلاص |لا خلاص )*(الغي|الغاء|كنسل|بطلت)( الطلب| الطلبيه| كل شي)?$/.test(f)) { if (st.step || st.o?.pid || st.b) { st.step = ""; st.hits = []; delete st.b; delete st.add; if (st.o) for (const k of ["pid", "qty", "more", "kit"]) delete st.o[k]; return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
     if (st.step === "confirm" && RX.yes.test(f) && words <= 4) return done(ix, st, now);
     if (!ordering && st.hits?.length) {
       const i = PICK.findIndex((r) => r.test(choice)); if (i >= 0 && st.hits[i]) return begin(ix, st, st.hits[i], text);
@@ -530,10 +881,17 @@ const Brain = (() => {
     }
     if (RX.thanks.test(f) && words <= 8 && !N.parse(f.replace(RX.thanks, " ").replace(/(جزيلا|جدا|كثير|كتير|هلبا|واجد|لك|ليك|لكم|خوي|اخي|يا|والله|علي|المساعده|ربي|يحفظك|الله|الصحه|العافيه|الف|خيرا|ما قصرت|بارك|فيك)/g, " ")).terms.length) return [txt(SAY.thanks)];
     if (st.step === "phone" && phoneIn(text)[0] && words <= 4) { put(st, { phone: phoneIn(text)[0] }); return proceed(ix, st); }
+    if (st.b?.ids && !st.o?.pid && phoneIn(text)[0]) { put(st, fields(text, "")); return buyKit(ix, st); } // أرسل بياناته مباشرة بعد التجميعة
     if (ordering && !asks) { // بيانات واضحة لا تحتاج تفسيراً
       const x = fields(text, st.step), parts = text.split(/[\n،,]+/).filter((y) => y.trim()).length;
       if ((x.name && x.city) || (x.phone && parts >= 3) || (st.step === "city" && x.city && cityIn(text) && words <= 3)) { put(st, x); return proceed(ix, st); }
     }
+    if (/^(كفر|واقي)$/.test(st.q || "") && !ordering && Advisor.models(text).size && words <= 7) { const r = find(ix, `${st.q} ${text}`); if (r.hits.length) return shown1(st, r, text); } // أجاب عن «لأي جهاز؟»
+    const cover = !ordering && words <= 4 && !Advisor.models(text).size && N.parse(text); if (cover && cover.terms.length && cover.terms.every((t, i) => (i ? t === "monitor" : ["case", "protector"].includes(t)))) { st.q = cover.terms[0] === "case" ? "كفر" : "واقي"; st.hits = []; return [txt(`لأي جهاز؟ اكتب الموديل، مثل: آيفون 17 برو ماكس، وأعرض عليك ${st.q === "كفر" ? "الكفرات" : "الواقيات"} المتوفرة له.`)]; }
+    const only = st.q && !ordering && /^(?:(?:في|حدود|بحدود|في حدود|ميزانيتي|تقريبا|حوالي|تحت|اقل من|الي|ب|عندي|معاي|نبي) ?)*(\d{2,5})(?: ?(?:دينار|د ل|جنيه|دل))?(?: تقريبا| بس)?$/.exec(f); // أجاب عن سؤال الميزانية
+    if (only) { const r = find(ix, `${st.q} تحت ${only[1]}`); if (r.hits.length) return shown1(st, r, text); }
+    if (BUILD.test(f) && !ordering && !/لابتوب|لاب توب/.test(f)) return kit(ix, st, text, now);
+    if ((FITS.test(f) || (/شاحن|كابل|كيبل/.test(f) && words <= 8 && !ordering && !/سياره|لاسلكي|مغناطيس|ماج|magsafe|قاعده|ساعه|\d ?(واط|w)/.test(f))) && Advisor.models(text).size) { const k = fitTalk(ix, st, text, now); if (k) return k; }
     if (SELL.test(f)) return [{ ...txt(SAY.sell, talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }, ...resume(st)];
     if (PAYALL.test(f)) { st.miss = ["pay", "خدمة دفع إلكتروني"]; return [{ ...txt(SAY.pay + late(now), seek(st.src, "pay", "")), cta: "أكمل على واتساب", ask: ["pay", "خدمة دفع إلكتروني"] }, ...resume(st)]; }
     if (sure) return null; // ما بعد هذا يفهمه الذكاء الاصطناعي أفضل
@@ -555,14 +913,20 @@ const Brain = (() => {
     }
     if (st.hits?.length > 1 && RX.want.test(f) && words <= 3) return [txt("أي منتج تقصد؟ اكتب رقمه.")];
     const r = find(ix, text);
-    if (!r.terms.length) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
+    if (!r.terms.length || (r.terms.length === 1 && /^(جهاز|اجهزه|حاجه|شي)$/.test(r.terms[0]))) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
     if (!r.hits.length) return r.terms.some((t) => ix.df.has(t)) || HOME.test(f) || FIELD.test(f) ? missing(st, text, now) : [{ ...txt(SAY.unclear + late(now), talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }];
-    return promo(st, showHits(st, r.hits, lead(r), miss(r, text)));
+    return shown1(st, r, text);
   }
+  const shown1 = (st, r, text) => { const out = promo(st, showHits(st, r.hits, lead(r), miss(r, text), r.up && { ...r.up, over: r.max })); if (r.wide) st.q = r.terms.join(" "); return out; };
 
   // ---------------- الذكاء الاصطناعي ----------------
   const SYSTEM = `أنت «مساعد النخبة»، المساعد الآلي لمتجر النخبة للإلكترونات في طبرق، ليبيا. تكلم الزبائن في ماسنجر وإنستغرام وتيك توك.
 هدفك: تفهم ما يريده الزبون، وتعرض عليه المنتج المناسب من متجرنا، وتسهّل عليه حتى يكتمل طلبه.
+
+الزبون محتار غالباً، وأنت مستشاره الصادق:
+- اختر له خياراً واحداً هو الأنسب لاستعماله وميزانيته، وضعه أولاً في ids، وقل السبب في جملة من اسمه أو وصفه (مثل: «رقم 1 الأنسب للدراسة لأن رامه 16 جيجا»).
+- لا تدفعه للأغلى: إن كان الأرخص يكفي استعماله فقل ذلك. وإن كانت زيادة بسيطة تعطيه فرقاً واضحاً فاقترح رفع الميزانية واذكر ماذا يكسب.
+- إن سأل «أيهم أحسن؟» فاحسم له بين المعروض، ولا ترد السؤال عليه.
 
 أسلوبك:
 - عربية بسيطة وودودة يفهمها الليبي، جملة أو جملتان، وسؤال واحد على الأكثر. افهم اللهجة الليبية (نبي = أريد، شن = ماذا، قداش = كم، باهي = حسناً، توا = الآن).
@@ -582,7 +946,7 @@ const Brain = (() => {
 قواعد لا تكسرها:
 - لا تذكر سعراً أو توفراً أو مواصفة إلا إن كانت مكتوبة في «المنتجات» أدناه. لا تخترع منتجاً.
 - لا تعد بخصم أو هدية أو موعد تسليم أو مدة ضمان. وفي الشكاوى اعتذر فقط وحوّله للموظف: لا تعد باسترجاع أو تبديل أو تعويض.
-- تعرف عن كل منتج اسمه وسعره وتوفره فقط. إن سأل عن مواصفة فابحث عنها في اسم المنتج واذكرها (مثل 8GB أو 20 واط)، وإن لم تكن في الاسم فقل إن التفاصيل في صفحة المنتج على موقعنا.
+- تعرف عن كل منتج اسمه وسعره وتوفره ووصفه المكتوب فقط. إن سأل عن مواصفة فابحث عنها في الاسم والوصف واذكرها، وإن لم تكن فيهما فقل إن التفاصيل في صفحة المنتج على موقعنا.
 - إن كان في «المنتجات» ما يناسب طلبه فاختر show فوراً، ولا تؤخره بسؤال.
 - لا تفترض أن الزبون يملك جهازاً لم يذكره.
 - خدمات الدفع الإلكتروني كلها متوفرة عندنا: اختر missing مع kind "pay"، والنظام يؤكدها ويفتح واتساب. لا تذكر سعرها.
@@ -597,6 +961,8 @@ action واحدة من:
 - "chat": رد كلامي فقط (تحية، سؤال عام، مقارنة بين منتجات معروضة، توضيح ما يحتاجه الزبون).
 - "show": اعرض منتجات من «المنتجات». أضف "ids":[أرقام id، حتى 3] الأنسب أولاً، واكتب في reply لماذا تناسبه.
 - "search": المنتجات أدناه لا تناسب الطلب، فابحث بكلمات أخرى. أضف "query" (نوع المنتج والماركة والموديل فقط، بلا صفات مثل ممتاز ورخيص)، و"max" إن ذكر ميزانية. للطلبات العامة اختر أنت نوعاً واحداً محبوباً، مثل: "ساعة ذكية" أو "سماعات لاسلكية" أو "مكبر صوت" هدية للكبار، و"سماعة العاب" أو "ماوس العاب" لمن يحب الألعاب، و"لابتوب" للدراسة.
+- "build": يريد كمبيوتر من قطع (تجميعة) أو يغيّر التجميعة المعروضة. أضف ما ذكره فقط: "budget" رقم، و"use": "gaming" أو "work"، و"want" القطعة التي يريدها أو عنده. النظام يختار القطع المتوافقة ويحسب السعر، فلا تختر القطع بنفسك.
+- "fit": يريد ملحقاً يناسب جهازه (شاحن، كابل، كفر، حماية، حقيبة، يد). أضف "device" اسم جهازه من كلامه، و"need" الملحق إن حدده.
 - "missing": يريد خدمة، أو شيئاً ليس في «المنتجات». أضف "item" اسم ما يريده من كلامه بلا أفعال (مثل: "تصليح شاشة ايفون")، و"kind":
   "pay" لخدمات الدفع الإلكتروني: شحن رصيد ليبيانا والمدار، شدات وجواهر الألعاب، كروت وبطاقات ايتونز وقوقل بلاي وبلايستيشن وستيم، بطاقات فيزا وماستركارد، اشتراكات، دفع أونلاين.
   "service" لخدمة أخرى: صيانة، برمجة، تحويل أموال.
@@ -619,14 +985,17 @@ action واحدة من:
 الزبون: "انا احمد من بنغازي 0912345678" ← {"action":"info","name":"احمد","city":"بنغازي","phone":"0912345678","reply":""}
 الزبون: "عندكم ثلاجات؟" ← {"action":"missing","kind":"product","item":"ثلاجات","alt":["ثلاجة","براد","refrigerator"],"section":"home"}
 الزبون: "نبي نشحن شدات ببجي" ← {"action":"missing","kind":"pay","item":"شدات ببجي"}
+الزبون: "نبي نصاوب جهاز نلعب عليه فورتنايت ومعاي 9 الاف" ← {"action":"build","budget":9000,"use":"gaming"}
+الزبون: "خذيت ايفون 15 شن الشاحن اللي يمشي معاه" ← {"action":"fit","device":"ايفون 15","need":"شاحن"}
 الزبون: "غالي شوية" ← {"action":"chat","reply":"أفهمك. قل لي الميزانية التي تناسبك وأبحث لك عن بديل متوفر."}`;
 
-  function brief(ix, st, cand, now) {
+  function brief(ix, st, cand, now, desc = {}) {
     const o = st.o || {}, p = o.pid && byId(ix, o.pid);
     const L = [];
-    if (cand.length) L.push("المنتجات:\n" + cand.map((h) => `id ${h.id} | ${h.name} | ${h.price_text} | ${h.stock_text}${st.hits?.includes(h.id) ? ` | معروض على الزبون برقم ${st.hits.indexOf(h.id) + 1}` : ""}`).join("\n"));
+    if (cand.length) L.push("المنتجات:\n" + cand.map((h) => `id ${h.id} | ${h.name} | ${h.price_text} | ${h.stock_text}${desc[h.id] ? ` | وصفه: ${desc[h.id]}` : ""}${st.hits?.includes(h.id) ? ` | معروض على الزبون برقم ${st.hits.indexOf(h.id) + 1}` : ""}`).join("\n"));
     else L.push("المنتجات: لا نتائج لهذه الرسالة.");
-    if (p) L.push(`طلب مفتوح: ${p.name}. البيانات التي عندنا: ${ORDER.filter((k) => o[k]).map((k) => LABEL[k] + ": " + o[k]).join("، ") || "لا شيء"}. الناقص: ${ORDER.filter((k) => !o[k]).map((k) => LABEL[k]).join("، ") || "لا شيء، ننتظر تأكيده"}.`);
+    if (st.b?.ids) L.push(`تجميعة معروضة على الزبون الآن: ${st.b.ids.map(([id, q]) => { const x = byId(ix, id); return x ? Advisor.labelOf(x) + (q > 1 ? ` × ${q}` : "") : ""; }).join("، ")}. المجموع ${N.money(st.b.t)}. القطع متوافقة. إن وافق عليها اختر confirm، وإن أراد تغييرها اختر build.`);
+    if (p) L.push(`طلب مفتوح: ${p.name}${st.o.more?.length ? ` ومعه ${st.o.more.map(([id]) => byId(ix, id)?.name.slice(0, 40)).join("، ")}` : ""}. البيانات التي عندنا: ${ORDER.filter((k) => o[k]).map((k) => LABEL[k] + ": " + o[k]).join("، ") || "لا شيء"}. الناقص: ${ORDER.filter((k) => !o[k]).map((k) => LABEL[k]).join("، ") || "لا شيء، ننتظر تأكيده"}.`);
     L.push(closed(now) ? "المحل مغلق الآن." : "المحل مفتوح الآن.");
     return L.join("\n\n");
   }
@@ -653,18 +1022,19 @@ action واحدة من:
   const said = (st, text) => F([text, ...(st.h || []).filter((x) => x[0] === "c").map((x) => x[1])].join(" "));
   const heard = (v, all) => { const w = F(v).split(/\s+/).filter((x) => x.length > 1); return w.length > 0 && w.every((x) => all.includes(x)); };
 
-  async function smart(ix, st, text, body, now, llm, t0, limit) {
+  async function smart(ix, st, text, body, now, llm, t0, limit, detail) {
     const shown = (st.hits || []).map((id) => byId(ix, id)).filter(Boolean);
     const ordering = ORDER.includes(st.step) || st.step === "confirm";
-    let cand = [...shown]; if (!ordering) for (const h of N.search(ix, body, 6).hits) if (!cand.some((x) => x.id === h.id)) cand.push(h);
+    let cand = [...shown]; const f0 = ordering ? null : find(ix, body); if (f0) for (const h of [...f0.hits, ...(f0.up ? [f0.up] : []), ...srch(ix, body, 6).hits]) if (!cand.some((x) => x.id === h.id)) cand.push(h);
     cand = cand.slice(0, 8);
     const hist = (st.h || []).slice(-8).map(([w, c]) => ({ role: w === "c" ? "user" : "assistant", content: c }));
     let searched = null;
     for (let k = 0; k < 2; k++) {
-      const a = readJSON(await llm({ system: SYSTEM + "\n\n---\n" + brief(ix, st, cand, now) + (searched ? "\n\nهذه نتائج بحثك. اختر show بما يناسب طلبه فعلاً، أو missing إن لم يكن فيها ما طلبه. لا تختر search مرة أخرى." : ""), messages: [...hist, { role: "user", content: text }], budget: limit - (Date.now() - t0) }));
-      const found = (r) => (r.weak ? missing(st, text, now, r.weak) : promo(st, showHits(st, r.hits, lead(r), miss(r, text))));
+      const desc = detail && cand.length ? await detail(cand.map((h) => h.id)).catch(() => ({})) : {};
+      const a = readJSON(await llm({ system: SYSTEM + "\n\n---\n" + brief(ix, st, cand, now, desc) + (searched ? "\n\nهذه نتائج بحثك. اختر show بما يناسب طلبه فعلاً، أو missing إن لم يكن فيها ما طلبه. لا تختر search مرة أخرى." : ""), messages: [...hist, { role: "user", content: text }], budget: limit - (Date.now() - t0) }));
+      const found = (r) => (r.weak ? missing(st, text, now, r.weak) : shown1(st, r, text));
       if (!a || typeof a.action !== "string") return searched ? found(searched) : null;
-      const facts = brief(ix, st, cand, now), say = safe(a.reply, text + " " + facts, facts);
+      const facts = brief(ix, st, cand, now, desc), say = safe(a.reply, text + " " + facts, brief(ix, st, cand, now));
       switch (a.action) {
         case "show": {
           const hits = (Array.isArray(a.ids) ? a.ids : [a.ids]).map((id) => cand.find((h) => h.id === +id)).filter(Boolean).slice(0, 3);
@@ -685,10 +1055,12 @@ action واحدة من:
         case "info": {
           const all = said(st, text), f = {}; for (const key of ["name", "city", "address"]) if (a[key]) { if (heard(a[key], all)) f[key] = String(a[key]); else { const w = fields(text, ""); if (w[key]) f[key] = w[key]; } }
           const ph = N.phone(String(a.phone || "")) || phoneIn(text)[0]; if (ph && nums(all.replace(/[\s\-]/g, "")).join(" ").includes(ph.slice(1))) f.phone = ph; if (+a.qty > 0 && nums(text).includes(String(+a.qty))) f.qty = +a.qty;
-          if (!st.o?.pid) { put(st, f); return shown.length === 1 ? begin(ix, st, shown[0].id) : [txt((say || "تمام، حفظت بياناتك.") + "\n" + (shown.length ? "أي منتج تريد؟ اكتب رقمه." : "أي منتج تريد؟"))]; }
+          if (!st.o?.pid) { put(st, f); if (st.b?.ids) return buyKit(ix, st); return shown.length === 1 ? begin(ix, st, shown[0].id) : [txt((say || "تمام، حفظت بياناتك.") + "\n" + (shown.length ? "أي منتج تريد؟ اكتب رقمه." : "أي منتج تريد؟"))]; }
           if (!put(st, f)) return null; return proceed(ix, st);
         }
-        case "confirm": return st.step === "confirm" ? done(ix, st, now) : st.o?.pid ? proceed(ix, st) : shown.length === 1 ? begin(ix, st, shown[0].id) : null;
+        case "build": { const u = clean(`${text} ${typeof a.want === "string" ? a.want : ""}`, 300), x = {}; if (+a.budget >= 300 && nums(said(st, text)).some((n) => +a.budget === +n || +a.budget === +n * 1000 || Math.abs(+a.budget - +n * 1000) === 500)) x.budget = +a.budget; if (["gaming", "work"].includes(a.use)) x.use = a.use; return kit(ix, st, u, now, x); }
+        case "fit": return fitTalk(ix, st, `${text} ${clean(a.need, 40)}`, now, clean(a.device, 60)) || (searched ? found(searched) : null);
+        case "confirm": if (st.b?.ids && !st.o?.pid) return buyKit(ix, st); return st.step === "confirm" ? done(ix, st, now) : st.o?.pid ? proceed(ix, st) : shown.length === 1 ? begin(ix, st, shown[0].id) : null;
         case "cancel": return rules(ix, st, "إلغاء", now);
         case "shipping": { const c = (a.city && heard(a.city, said(st, text)) && String(a.city)) || cityIn(text) || st.o?.city; if (c) return [shipTo(ix, st, c), ...resume(st)]; if (!ordering) st.step = "ship"; return [txt(say && /[؟?]/.test(say) ? say : SAY.ship)]; }
         case "location": return [txt(SAY.location, talk(st.src)), ...resume(st)];
@@ -702,7 +1074,7 @@ action واحدة من:
           const names = [itemOf(String(a.item || "")) || body, ...(Array.isArray(a.alt) ? a.alt : []).slice(0, 4).map((x) => clean(x, 40)).filter(Boolean)];
           const r = find(ix, names[0]); if (r.hits.length && r.exact) return found(r);
           const seen = new Set(cand.map((h) => h.id)), more = []; // بأسماء أخرى للمنتج نفسه
-          for (const n of names) for (const h of N.search(ix, n, 4).hits) if (!seen.has(h.id)) { seen.add(h.id); more.push(h); }
+          for (const n of names) for (const h of srch(ix, n, 4).hits) if (!seen.has(h.id)) { seen.add(h.id); more.push(h); }
           if (!more.length || Date.now() - t0 > limit * 0.55) return missing(st, text, now, a);
           searched = { hits: more.slice(0, 3), terms: [], exact: false, weak: a }; cand = more.slice(0, 8); continue;
         }
@@ -732,7 +1104,7 @@ action واحدة من:
     else {
       const body = g.hi && !ORDER.includes(st.step) ? g.rest : text; // السؤال دون التحية
       out = rules(ix, st, body, now, !!opt.llm);
-      if (!out && opt.llm) { const keep = JSON.stringify(st); try { out = await smart(ix, st, text, body, now, opt.llm, t0, opt.limit || 8200); by = "ai"; } catch (e) { out = null; if (opt.onError) opt.onError(e); } if (!out) st = JSON.parse(keep); }
+      if (!out && opt.llm) { const keep = JSON.stringify(st); try { out = await smart(ix, st, text, body, now, opt.llm, t0, opt.limit || 8200, opt.detail); by = "ai"; } catch (e) { out = null; if (opt.onError) opt.onError(e); } if (!out) st = JSON.parse(keep); }
       if (!out) { out = rules(ix, st, body, now, false); by = "rules"; }
       if (g.hi && !ORDER.includes(before) && out[0].text && !/^(وعليكم|صباح|مساء|مرحبا|أهلا|اهلا)/.test(F(out[0].text).replace(/^و?عليكم/, "وعليكم"))) out[0] = { ...out[0], text: `${g.hi}.\n${out[0].text}` };
     }
@@ -770,6 +1142,15 @@ async function load() {
 const enc = (o) => { const s = JSON.stringify(o); let b = ""; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 127 ? s[i] : c >= 0x600 && c < 0x680 ? String.fromCharCode(c - 0x600 + 128) : "\x7f" + String.fromCharCode(c >> 8, c & 255); } return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const dec = (t) => { try { const b = atob(String(t).replace(/-/g, "+").replace(/_/g, "/")); let s = ""; for (let i = 0; i < b.length; i++) { const c = b.charCodeAt(i); if (c === 127) { s += String.fromCharCode((b.charCodeAt(i + 1) << 8) | b.charCodeAt(i + 2)); i += 2; } else s += String.fromCharCode(c > 127 ? c - 128 + 0x600 : c); } const o = JSON.parse(s); return o && typeof o === "object" ? o : null; } catch { return null; } };
 
+// وصف المنتج من كتالوجنا، ليشرح المساعد الفرق بين الخيارات. نأخذ منه الجمل التي فيها مواصفات
+const notes = new Map();
+const gist = (j) => { const L = String(j.description || "").replace(/\s+/g, " ").split(/(?<=[.!؟]) |، (?=\D{12})|[•|]/).map((x) => x.trim()).filter(Boolean), s = L.filter((x) => /\d/.test(x)); return (s.length ? s : L).join("، ").slice(0, 170); };
+const detail = async (ids) => {
+  const out = {}; if (notes.size > 1500) notes.clear();
+  await Promise.race([Promise.all(ids.slice(0, 8).map(async (id) => { try { if (!notes.has(id)) { const r = await fetch(`${DATA}products/${id}.json`, { cf: { cacheTtl: 3600 } }); notes.set(id, r.ok ? gist(await r.json()) : ""); } out[id] = notes.get(id); } catch {} })), new Promise((r) => setTimeout(r, 600))]);
+  return out;
+};
+
 const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
 // النموذج الأول، وإن تأخر أو تعطل يعمل الثاني معه، ونأخذ أول جواب سليم
 const ai = (env, used, models = MODELS) => env?.AI && (async ({ system, messages, budget }) => {
@@ -787,14 +1168,15 @@ const ai = (env, used, models = MODELS) => env?.AI && (async ({ system, messages
 const split = (t, n) => { const out = []; while (t.length > n) { let k = t.lastIndexOf("\n", n); if (k < n / 3) k = t.lastIndexOf(" ", n); if (k < n / 3) k = n; out.push(t.slice(0, k).trim()); t = t.slice(k).trim(); } if (t) out.push(t); return out; };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trim() + "…" : s);
 
-function block(channel, r) { // صيغة ManyChat
+function block(channel, r, origin = "", before = null) { // صيغة ManyChat
   const ig = channel === "instagram", messages = [], src = SOURCE[channel];
-  for (const m of r.out) {
+  for (let m of r.out) {
+    if (m.t === "order" && m.wa.length > 1500) { const o = before?.o || {}; m = { ...m, wa: `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, o.more || [], o.kit ? 1 : 0, channel])}` }; } // طلب بعدة منتجات: رابط قصير يفتح واتساب
     if (m.t === "cards") {
-      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.map((h, i) => ({
-        title: cut(`${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
+      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.slice(0, 10).map((h, i) => ({
+        title: cut(m.labels ? `${m.labels[i]}: ${h.name}` : `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
         ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}), action_url: h.url,
-        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }],
+        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, ...(m.kit ? [] : [h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }])],
       })) });
       continue;
     }
@@ -807,8 +1189,9 @@ function block(channel, r) { // صيغة ManyChat
 function plain(origin, r, before) { // تيك توك: لا أزرار روابط، فنكتب الرابط في سطر وحده
   const L = [];
   for (const m of r.out) {
-    if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
-    else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address])}`); }
+    if (m.kit) continue; // قائمة القطع بأسعارها مكتوبة في الرسالة نفسها
+    if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.labels ? m.labels[i] + ": " : m.hits.length > 1 ? i + 1 + ". " : ""}${m.labels ? cut(h.name, 60) : h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
+    else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, ...(o.more ? [o.more, o.kit ? 1 : 0] : [])])}`); }
     else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\n${m.ask ? `الموظف على واتساب:\n${origin}/w/${enc(m.ask)}` : `https://wa.me/${Nukhba.CONFIG.whatsapp}`}` : "") + (m.more || []).map((b) => `\nموقعنا:\n${b.url}`).join(""));
   }
   return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
@@ -827,19 +1210,19 @@ export default {
         return Response.redirect(v ? Brain.seek(SOURCE.tiktok, "stock", Nukhba.view(v)) : text && kind !== "stock" ? Brain.seek(SOURCE.tiktok, kind, text) : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
       if (path.startsWith("/t/")) {
-        const [pid, qty, name, phone, city, address] = dec(path.slice(3)) || [], ix = await load();
-        const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
+        const [pid, qty, name, phone, city, address, more, kit, from] = dec(path.slice(3)) || [], ix = await load();
+        const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "c82832c" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "91702f1" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
       const ix = await load(), before = dec(b.custom_fields?.[FIELD] ?? b[FIELD]);
       // الذكاء الاصطناعي لزبائن صفحتنا فقط، حتى لا يستهلك أحد الحصة المجانية
       const used = [];
-      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used, url.searchParams.get("m") === "2" ? [...MODELS].reverse() : MODELS) : null, limit: LIMIT, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
-      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r), 200, [r.by, ...used].join(" "));
+      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used, url.searchParams.get("m") === "2" ? [...MODELS].reverse() : MODELS) : null, limit: LIMIT, detail, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
+      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r, url.origin, before), 200, [r.by, ...used].join(" "));
     } catch (e) {
       console.log("error", String(e?.message || e).slice(0, 120));
       const text = "أهلاً بك في النخبة للإلكترونات. تعذّر عليّ البحث الآن، والموظف يخدمك على واتساب.", link = "https://wa.me/" + Nukhba.CONFIG.whatsapp;

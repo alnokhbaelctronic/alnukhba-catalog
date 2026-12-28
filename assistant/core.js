@@ -57,7 +57,7 @@ const Nukhba = (() => {
     asus: "اسوس ايسوس", honor: "هونر", huawei: "هواوي", xiaomi: "شاومي شياومي", redmi: "ريدمي", intel: "انتل", canon: "كانون", epson: "ابسون", sony: "سوني", dell: "ديل", acer: "ايسر", poco: "بوكو", sandisk: "سانديسك", kingston: "كينغستون كينجستون", hyperx: "هايبراكس", meta: "ميتا",
     legion: "ليجن", core: "كور", generator: "مولد", massager: "مساج", light: "اضاءه", fan: "مروحه", cooler: "مبرد", magsafe: "ماجسيف ماقسيف", glass: "زجاجي زجاج tempered", used: "مستعمل",
   };
-  const STOP = new Set("بكم كم قداش سعر السعر اسعار الاسعار ثمن متوفر متوفره متوفرات موجود موجوده فيه فما هل في من مع على الى او و عن يا نبي ابي ابغي اريد اريده نريد ابحث بغيت عندك عندكم لديكم توا الان انا انت هذا هذه ذا هادي هادا شن شنو ما ماهو هو هي ممكن رجاء شكرا لي لنا اي أي كل حق متاع تبع عادي احسن افضل ارخص اغلي اغلى رخيص نوع انواع حاجه حاجه شي شيء منتج منتجات the a an of for with to is do you have price how much and in دينار دل تحت اقل حدود ميزانيه بميزانيه لحد حتي سلام اهلا مرحبا اخي اخوي صورة صور رابط لون الي سعره سعرها نسال اسال كويس كويسه مليح مليحه باهي باهيه حلو حلوه جيد جيده ممتاز للدراسه دراسه للجامعه للعمل والله حاب حابه شوف نشوف يوجد فيها عليه عليها معاه".split(" "));
+  const STOP = new Set("ب بـ كاميرته كاميرتها حلوه تزيد لا جامعه الجامعه للجامعه كليه الكليه للكليه مدرسه المدرسه للمدرسه استخدام للاستخدام استعمال للاستعمال شخصي للاستعمال يومي بميزانيه بميزانيتي بكم كم قداش سعر السعر اسعار الاسعار ثمن متوفر متوفره متوفرات موجود موجوده فيه فما هل في من مع على الى او و عن يا نبي ابي ابغي اريد اريده نريد ابحث بغيت عندك عندكم لديكم توا الان انا انت هذا هذه ذا هادي هادا شن شنو ما ماهو هو هي ممكن رجاء شكرا لي لنا اي أي كل حق متاع تبع عادي احسن افضل ارخص اغلي اغلى رخيص نوع انواع حاجه حاجه شي شيء منتج منتجات the a an of for with to is do you have price how much and in دينار دل تحت اقل حدود ميزانيه بميزانيه لحد حتي سلام اهلا مرحبا اخي اخوي صورة صور رابط لون الي سعره سعرها نسال اسال كويس كويسه مليح مليحه باهي باهيه حلو حلوه جيد جيده ممتاز للدراسه دراسه للجامعه للعمل والله حاب حابه شوف نشوف يوجد فيها عليه عليها معاه".split(" "));
   // ملحقات: لا تظهر قبل الجهاز نفسه إلا إذا طلبها الزبون
   const ACCESSORY = new Set(["case", "protector", "glass", "cable", "charger", "adapter", "holder", "bag", "ink", "powerbank", "cooler", "controller", "game", "flash", "keyboard", "mouse"]);
   // «سماعات آيفون» ليست آيفون: لا تتقدم على الجهاز إلا إن طلب الزبون سماعة أو ساعة
@@ -171,8 +171,8 @@ const Nukhba = (() => {
   }
 
   function parse(q) {
-    const f = fold(q); let max = null;
-    const m = /(?:تحت|اقل من|ارخص من|حدود|ميزانيه|ميزانيتي|لحد|under|below)\s*(?:ال)?\s*(\d{2,6})/.exec(f);
+    const f = fold(q).replace(/(\d)[,،٬](?=\d{3})/g, "$1").replace(/(^| |ب)(\d{1,2}) ?(?:الاف|الف|الاف دينار|الف دينار)(?= |$)/g, (_, a, n) => `${a}${n * 1000} دينار`); let max = null;
+    const m = /(?:تحت|اقل من|ارخص من|ب?حدود|ميزانيه|ميزانيتي|لحد|حوالي|تقريبا|معاي|معايا|under|below)\s*(?:ال|ب)?\s*(\d{2,6})(?:\s*(?:دينار|د\.?ل|جنيه))?(?=[ ؟?!.,،]|$)/.exec(f) || /(?:^| )(?:ب ?)?(\d{2,6})\s*(?:دينار|د\.?ل|جنيه)(?=[ ؟?!.,،]|$)/.exec(f) || /(?:^| )ب ?(\d{3,6})(?=[ ؟?!.,،]|$)/.exec(f);
     let text = f;
     if (m) { max = +m[1]; text = f.replace(m[0], " "); }
     text = spoken(text);
@@ -283,6 +283,13 @@ const Nukhba = (() => {
     const missing = [["name", name], ["phone", ph], ["city", city], ["address", address]].filter((x) => !x[1]).map((x) => x[0]);
     if (missing.length) return { ok: false, error: "missing", missing };
     const sh = shipping(city);
+    const more = (Array.isArray(o.more) ? o.more : []).map(([id, q]) => { const x = products.find((y) => String(y.id) === String(id)); return x && x.price > CONFIG.hideAtOrBelow && x.price <= CONFIG.hideAbove ? { v: view(x), q: Math.min(99, Math.max(1, parseInt(q, 10) || 1)) } : null; }).filter(Boolean).slice(0, 14);
+    if (more.length) { // عدة منتجات في طلب واحد
+      const L = [{ v, q: qty }, ...more], total = L.reduce((a, x) => a + x.v.price * x.q, 0);
+      const message = [`طلب جديد من ${CONFIG.store}${o.kit ? " (تجميعة كمبيوتر)" : ""}`, "", ...L.flatMap((x, i) => [`${i + 1}. ${x.v.name.slice(0, 70)}${x.q > 1 ? ` × ${x.q}` : ""}: ${money(x.v.price * x.q)}`, x.v.url]), "", `المجموع: ${money(total)}`, "",
+        `الاسم: ${name}`, `الهاتف: ${ph}`, `المدينة: ${sh.city}`, `العنوان: ${address}`, sh.from ? `التوصيل التقديري: من ${sh.from} إلى ${sh.to} دينار حسب مكتب الشحن` : "التوصيل: يؤكده الموظف", o.kit ? "يرجى مراجعة توافق القطع قبل التجهيز." : null, `المصدر: ${clean(o.source, 30) || "غير محدد"}`].filter((x) => x !== null).join("\n");
+      return { ok: true, message, wa_link: `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(message)}`, product: v, list: L, total };
+    }
     const message = [
       `طلب جديد من ${CONFIG.store}`, v.url, "",
       `المنتج: ${v.name}`, `السعر: ${v.price_text}`, `الكمية: ${qty}`, qty > 1 ? `المجموع: ${money(p.price * qty)}` : null, `التوفر في الموقع: ${v.stock_text}`, "",

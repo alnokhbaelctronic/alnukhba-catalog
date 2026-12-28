@@ -40,6 +40,14 @@ const Brain = (() => {
   const PICK = [/^(1|١|واحد|الاول|الاولي|رقم 1|رقم واحد)$/, /^(2|٢|اثنين|الثاني|الثانيه|رقم 2|رقم اثنين)$/, /^(3|٣|ثلاثه|الثالث|الثالثه|رقم 3|رقم ثلاثه)$/, /^(4|الرابع|رقم 4)$/];
 
   const count = (s) => { const f = F(s), m = /(?:^| )(\d{1,2}) ?(?:حبات|حبه|قطع|قطعه)( |$)/.exec(f); return m ? +m[1] : /(^| )(حبتين|قطعتين|زوز|ثنتين|تنتين)( |$)/.test(f) ? 2 : /(^| )(ثلاث|تلات|ثلاثه|تلاته) (حبات|قطع)( |$)/.test(f) ? 3 : 0; };
+  // بحث يحترم الموديل: كفر «17 برو» لا يظهر لمن طلب «17 برو ماكس»
+  const srch = (ix, q, n) => {
+    const mk = Advisor.models(q); if (!mk.size) return N.search(ix, q, n);
+    const r = N.search(ix, q, 60), hits = r.hits.filter((h) => { const m = Advisor.models(h.name); if (!m.size) return !/(كفر|جراب|واقي|زجاج)/.test(F(h.name)); for (const a of mk) for (const b of m) if (a === b || (Advisor.kindOf(h) && b.startsWith(a))) return true; return false; });
+    return { ...r, hits: hits.slice(0, n) };
+  };
+  // خيارات بمستويات أسعار مختلفة، حتى يرى المحتار الفرق
+  const spread = (hits, n, top) => { const L = [...hits].sort((a, b) => a.price - b.price); if (L.length <= n) return L; const q = top ? [0.35, 0.7, 1] : [L.length > 20 && L[0].price < 500 ? 0.2 : 0.08, 0.5, 0.85], at = n === 3 ? q : Array.from({ length: n }, (_, i) => i / (n - 1)); return [...new Set(at.map((x) => Math.round(x * (L.length - 1))))].map((i) => L[i]); };
   const txt = (text, wa) => ({ t: "text", text, wa: wa || "" });
   const wa = (msg) => `https://wa.me/${N.CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
   const talk = (src, about) => wa(`السلام عليكم، ${about ? "أريد هذا المنتج من" : "أريد الطلب من"} النخبة للإلكترونات.\n${about ? `المنتج: ${about.name}\nالسعر: ${about.price_text}\n${about.url}` : "المنتج: "}\nالمدينة: \nالمصدر: ${src}`);
@@ -91,7 +99,7 @@ const Brain = (() => {
       const who = /^(\S+(?:\s\S+){0,2})\s+من\s+(.+)$/.exec(part); // «سالم من سبها»
       if (who && !o.name && !o.city && cityIn(who[2]) && !/^(التوصيل|توصيل|الشحن|كم|بكم|قداش|حي|شارع|قرب)/.test(F(who[1]))) { o.name = who[1]; o.city = cityIn(who[2]); continue; }
       const words = part.split(/\s+/).length, c = cityIn(part);
-      if (c && !o.city && words <= 3 && (step !== "address" || words === 1)) { o.city = c; continue; }
+      if (c && !o.city && words <= 3 && (step !== "address" || words === 1)) { o.city = c; if (words > 1 && /(^| )(شارع|حي|قرب|جنب|خلف|امام|مقابل|طريق|عماره|منطقه|محله)( |$)/.test(F(part))) left.push(part); continue; }
       left.push(part);
     }
     if (left.length === 1 && step && step !== "phone" && !o[step]) o[step] = left[0];
@@ -150,24 +158,31 @@ const Brain = (() => {
     return [{ ...txt(say + late(now), seek(st.src, kind, full)), cta: "تكلّم مع موظف", ask: [kind, full], more: [{ caption: "تصفّح موقعنا", url: sec ? `${SHOP}/category/${sec[1]}` : SHOP }] }, ...resume(st)];
   }
 
-  function showHits(st, hits, lead, miss = "") { // miss: ما طلبه الزبون ولم نجده بالضبط
-    delete st.miss;
+  function showHits(st, hits, lead, miss = "", up = null) { // miss: ما طلبه الزبون ولم نجده بالضبط، up: خيار أعلى بقليل من الميزانية
+    delete st.miss; delete st.b; delete st.add; delete st.q; const labels = hits.tier && hits.length === 3 ? { labels: ["1. اقتصادي", "2. متوسط", "3. أعلى"] } : {};
     st.hits = hits.map((h) => h.id); st.step = "";
     const ok = hits.some((h) => h.available);
     const tail = hits.length > 1 ? "اكتب رقم المنتج الذي يعجبك لأجهّز طلبك." : ok ? "هل أجهّز لك الطلب؟" : "";
+    if (up?.price && !hits.some((h) => h.id === up.id) && hits.length < 4) { hits = [...hits, up]; st.hits = hits.map((h) => h.id); return [txt(lead), { t: "cards", hits }, txt(`رقم ${hits.length} أعلى من ميزانيتك بـ ${N.money(up.price - up.over)}، وضعته للمقارنة إن أردت رفعها.\nاكتب رقم المنتج الذي يعجبك لأجهّز طلبك.`)]; }
     const gone = hits.find((h) => !h.available), help = { cta: "تكلّم مع موظف" };
     if (gone && (!ok || hits[0] === gone)) return [txt(lead), { t: "cards", hits }, { ...txt(`${ok ? tail + "\n" : ""}وإن أردت «${gone.name.slice(0, 60)}» نفسه، فاضغط الزر واسأل الموظف متى يتوفر.`.replace(/^وإن أردت «(.*)» نفسه، فاضغط/, "اضغط"), seek(st.src, "stock", gone)), ...help, ask: ["stock", String(gone.id)] }];
     if (miss) return [txt(lead), { t: "cards", hits }, { ...txt(`${tail}\nوإن أردت «${miss}» نفسه، فاضغط الزر واسأل موظفنا.`), wa: seek(st.src, "product", miss), ...help, ask: ["product", miss] }];
-    return [txt(lead), { t: "cards", hits }, ...(tail ? [txt(tail)] : [])];
+    return [txt(lead), { t: "cards", hits, ...labels }, ...(tail ? [txt(tail)] : [])];
   }
   function find(ix, q, max) { // المتوفر أولاً، ولا نترك الزبون أمام منتج نفد فقط
-    let r = N.search(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    let r = srch(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    const T = r.terms.length === 1 ? Advisor.type(ix, r.terms[0]) : []; // طلب عام: خيارات من النوع نفسه بمستويات أسعار مختلفة
+    if (T.length) {
+      const L = r.max ? T.filter((p) => p.price <= r.max) : T, up = r.max >= 300 && T.find((p) => p.price > r.max && p.price <= r.max * 1.3);
+      if (L.length) return { ...r, exact: true, off: false, hits: r.max ? spread(L.filter((p) => p.price >= r.max * 0.4).length >= 3 ? L.filter((p) => p.price >= r.max * 0.4) : L, 3, true).reverse().map(N.view) : L.length > 3 ? Object.assign(spread(L, 3).map(N.view), { tier: 1 }) : L.map(N.view), wide: !r.max && L.length > 3, up: up ? N.view(up) : null };
+      return { ...r, exact: true, off: false, over: r.max, hits: T.slice(0, 3).map(N.view) };
+    }
     if (r.max && (!r.hits.length || r.off)) { // لا شيء بهذه الميزانية: الأرخص من النوع نفسه، لا ملحقاته
-      const all = N.search(ix, r.terms.join(" "), 60), ok = all.off ? [] : all.hits.filter((h) => h.available).sort((a, b) => a.price - b.price).slice(0, 3);
+      const all = srch(ix, r.terms.join(" "), 60), ok = all.off ? [] : all.hits.filter((h) => h.available).sort((a, b) => a.price - b.price).slice(0, 3);
       if (ok.length) return { ...all, max: r.max, over: r.max, hits: ok };
     }
     if (r.hits.length && r.exact && !r.hits.some((h) => h.available)) {
-      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near && r.kind ? N.search(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
+      const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near && r.kind ? srch(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
       if (alt.length) return { ...r, hits: [r.hits[0], ...alt.slice(0, 2)], out: true };
       return { ...r, out: true };
     }
@@ -176,21 +191,29 @@ const Brain = (() => {
   function lead(r) {
     if (r.over) return `لم أجد ضمن ${N.money(r.over)}. هذا أرخص ما لدينا:`;
     if (r.out) return r.hits.some((h) => h.available) ? "المنتج الذي طلبته نفدت كميته الآن. هذا هو، ومعه بديل متوفر:" : "وجدته، لكن كميته نفدت الآن.";
+    if (r.wide) return "هذه خيارات بثلاثة مستويات أسعار. قل لي ميزانيتك واستعمالك وأرشّح لك الأنسب:";
+    if (r.max && r.exact) return `أفضل ما لدينا ضمن ${N.money(r.max)}:`;
     return r.exact ? (r.hits.length > 1 ? "هذا ما وجدته لك:" : "وجدته لك:") : "لم أجد المطلوب بالضبط، وهذا أقرب ما لدينا:";
   }
 
   function begin(ix, st, id, text = "") { // الزبون اختار منتجاً
     const h = byId(ix, id), n = count(text); if (!h) return [txt(SAY.what)];
-    st.o = { ...(st.o || {}), pid: h.id, qty: n > 0 && n < 100 ? n : 1 }; st.hits = [h.id];
+    st.o = { ...(st.o || {}), pid: h.id, qty: n > 0 && n < 100 ? n : 1 }; delete st.o.more; delete st.o.kit; delete st.b; delete st.add; st.hits = [h.id];
+    const extra = h.available ? Advisor.fit(ix, h) : [];
+    if (extra.length) { // البائع الشاطر يعرض ما يناسب الجهاز نفسه
+      const out = proceed(ix, st, ""), ask = out[0].text; st.add = extra.map((x) => x[1].id);
+      return [txt(`اختيار جميل: ${h.name}\nالسعر: ${h.price_text}${st.o.qty > 1 ? `\nالكمية: ${st.o.qty}` : ""}\n\nوهذه تناسبه من عندنا:`), { t: "cards", hits: extra.map((x) => N.view(x[1])), labels: extra.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(`لإضافة شيء منها اكتب «أضف 1» أو «أضف الكل».\n${ask}`)];
+    }
     return proceed(ix, st, (h.available ? `اختيار جميل: ${h.name}\nالسعر: ${h.price_text}${st.o.qty > 1 ? `\nالكمية: ${st.o.qty}` : ""}` : `${h.name}\nالسعر: ${h.price_text}\nنفدت كميته الآن، وأسجّل طلبك ليخبرك الموظف إن كان سيتوفر.`));
   }
   function proceed(ix, st, head = "") {
     const o = st.o, miss = ORDER.filter((k) => !o[k]), pre = head ? head + "\n\n" : "";
     if (miss.length === 4) { st.step = "name"; return [txt(pre + "لأجهّز طلبك أرسل لي: اسمك، ورقم هاتفك، ومدينتك، وعنوانك. تستطيع كتابتها في رسالة واحدة.")]; }
     if (miss.length) { st.step = miss[0]; return [txt(pre + ASK[miss[0]])]; }
-    const r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, source: st.src });
+    const r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, more: o.more, kit: o.kit, source: st.src });
     if (!r.ok) { if (r.missing) { r.missing.forEach((k) => delete o[k]); return proceed(ix, st, head); } st.step = ""; return [txt(SAY.none, talk(st.src))]; }
     st.step = "confirm"; const s = N.shipping(o.city);
+    if (r.list) return [txt(`${pre}راجع طلبك:\n${r.list.map((x, i) => `${i + 1}. ${o.kit ? Advisor.labelOf(x.v) : Advisor.short(x.v)}${x.q > 1 ? ` × ${x.q}` : ""}: ${N.money(x.v.price * x.q)}`).join("\n")}\nالمجموع: ${N.money(r.total)}\n\nالاسم: ${o.name}\nالهاتف: ${o.phone}\nالمدينة: ${s.city}\nالعنوان: ${o.address}\n\n${s.text}\n\nهل البيانات صحيحة؟ اكتب «نعم» لإرسال الطلب، أو «احذف 2» لحذف منتج، أو اكتب ما تريد تعديله.`)];
     return [txt(`${pre}راجع طلبك:\n${r.product.name}\nالسعر: ${r.product.price_text}${o.qty > 1 ? `\nالكمية: ${o.qty}` : ""}\nالاسم: ${o.name}\nالهاتف: ${o.phone}\nالمدينة: ${s.city}\nالعنوان: ${o.address}\n\n${s.text}\n\nهل البيانات صحيحة؟ اكتب «نعم» لإرسال الطلب، أو اكتب ما تريد تعديله.`)];
   }
   function put(st, f) { // نحفظ ما هو صحيح فقط
@@ -204,9 +227,9 @@ const Brain = (() => {
     return n;
   }
   function done(ix, st, now) {
-    const o = st.o, r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, source: st.src });
+    const o = st.o, r = N.order(ix.products, { product_id: o.pid, qty: o.qty, name: o.name, phone: o.phone, city: o.city, address: o.address, more: o.more, kit: o.kit, source: st.src });
     if (!r.ok) return proceed(ix, st);
-    st.step = ""; st.hits = []; delete o.pid; delete o.qty;
+    st.step = ""; st.hits = []; for (const k of ["pid", "qty", "more", "kit"]) delete o[k]; delete st.b; delete st.add;
     const out = [{ t: "order", text: "طلبك جاهز. اضغط الزر ليفتح واتساب ورسالتك مكتوبة، ثم اضغط إرسال. يؤكد لك الموظف السعر النهائي والتوصيل." + late(now), wa: r.wa_link, message: r.message, cta: "أرسل طلبي الآن" }];
     return promo(st, out);
   }
@@ -220,12 +243,111 @@ const Brain = (() => {
   const resume = (st) => (ORDER.includes(st.step) ? [txt("نكمل طلبك: " + ASK[st.step])] : st.step === "confirm" ? [txt("هل أرسل الطلب؟ اكتب «نعم» أو ما تريد تعديله.")] : []);
 
   const ASKS = /^(كم|بكم|قداش|وين|فين|اين|هل|شن|شنو|شنهو|ما هو|ما هي|كيف|متي|امتي|وقتاش|ليش|علاش|عندكم|عندك|توصلو|توصلوا|تقبلو|تقبلوا|تقدرو|تقدروا|فيه|في توصيل|ينفع|يصير|نقدر)( |$)/;
+  // ---------------- التجميعة ----------------
+  const BUILD = /تجميع|(نجمع|اجمع|نركب|نبني|ابني|بناء|بيلد) \S*( \S+)?(جهاز|كمبيوتر|بي سي|pc)|قطع (كمبيوتر|بي سي|pc)|(كمبيوتر|بي سي|pc) (قيمنق|جيمنج|قيمينق|gaming|العاب|للالعاب|مونتاج|للمونتاج)|(^| )(بي سي|pc) (مكتبي|للشغل|للعمل|للتصميم|كامل)/;
+  const M = N.money, name1 = (k) => [k.gpu?.title, `معالج ${k.cpu.title.replace(/^(Intel|AMD) /, "")}`, `رام ${k.gb} جيجا`].filter(Boolean).join("، ");
+  function alternatives(ix, use, budget) { // ميزانية لا تكفي تجميعة: بدائل حقيقية ضمنها
+    const L = ix.products.filter((p) => p.stock === "available" && p.price <= budget && p.price >= budget * 0.35), k = (p) => Advisor.kindOf(p);
+    const a = L.filter((p) => (use === "work" ? k(p) === "laptop" : ["ps5", "xbox", "laptop"].includes(k(p)))).sort((x, y) => (use === "work" ? 0 : (k(x) === "laptop") - (k(y) === "laptop")) || y.price - x.price);
+    return a.slice(0, 3).map(N.view);
+  }
+  function kit(ix, st, text, now, extra = {}) {
+    const o = { ...Advisor.wishes(text, st.b), ...extra }; for (const k of ["ids", "t", "up", "dn", "ask", "short"]) delete o[k];
+    const start = !st.b; st.hits = []; st.step = ""; delete st.miss; delete st.add; let note = "";
+    if (o.ig) { const hv = o.have.filter((x) => x !== "gpu"), a = Advisor.build(ix, { ...o, budget: 0 }), b = Advisor.build(ix, { ...o, budget: 0, ig: 0, have: hv }); if (b.min && (!a.min || b.min.total < a.min.total)) { note = "المعالجات الموفّرة عندنا تحتاج كرت شاشة، فأوفر تجميعة تكون معه.\n"; delete o.ig; if (hv.length) o.have = hv; else delete o.have; } }
+    let r = Advisor.build(ix, o);
+    if (r.none && r.near) { note = `كرت ${o.gpu.replace(/^(rtx|gtx|rx)/, (x) => x.toUpperCase() + " ").replace(/ti/, " Ti").replace("super", " Super").replace("xt", " XT")} غير متوفر عندنا الآن، وأقرب كرت متوفر ${r.near.title}.\n`; o.gpu = r.near.key; r = Advisor.build(ix, o); }
+    if (r.none && r.wanted) { note = "القطعة التي ذكرتها غير متوفرة لتجميعة متوافقة الآن، فاخترت أقرب بديل.\n"; delete o.gpu; delete o.cpu; r = Advisor.build(ix, o); }
+    if (r.none) { st.b = undefined; return missing(st, text, now, { kind: "product", item: "تجميعة كمبيوتر", section: "gaming" }); }
+    if (r.ask && (o.gpu || o.cpu || o.have)) { o.budget = Math.ceil((r.min.total * 1.12) / 50) * 50; o.auto = 1; r = Advisor.build(ix, o); }
+    if (r.ask) { st.b = { ...o, ask: 1 }; return [txt(`${start ? "أكيد، أرتّب لك تجميعة كاملة ومتوافقة من القطع المتوفرة عندنا.\n" : ""}كم ميزانيتك تقريباً؟${o.use ? "" : " وهل هي للألعاب أو للمونتاج والعمل؟"}\nللعلم: أرخص تجميعة ${o.use === "work" ? "" : "ألعاب "}كاملة الآن بـ ${M(r.min.total)}، وأقواها بـ ${M(r.max.total)}.`)]; }
+    if (r.short) {
+      const alt = alternatives(ix, o.use, o.budget); st.b = { ...o, short: r.min.total }; st.hits = alt.map((h) => h.id);
+      const say = `${note}بصراحة، ${M(o.budget)} لا تكفي تجميعة ${o.have ? "" : "كاملة "}${o.gpu ? `بكرت ${r.min.gpu.title}` : "متوافقة"}. أرخصها من قطعنا الآن ${M(r.min.total)} (${name1(r.min)}).\nإن رفعت ميزانيتك ${M(r.short)} أعرضها لك: اكتب «ارفعها».`;
+      return alt.length ? [txt(`${say}\n\nأو هذه بدائل جاهزة ضمن ميزانيتك:`), { t: "cards", hits: alt }, txt("اكتب رقم ما يعجبك، أو «ارفعها» لعرض التجميعة.")] : [{ ...txt(say, talk(st.src)), cta: "تكلّم مع موظف" }];
+    }
+    const k = r.kit, L = Advisor.items(k), left = o.budget - k.total, vs = (x) => [x.gpu && x.gpu.key !== k.gpu?.key && `كرت ${x.gpu.title}`, x.cpu.key !== k.cpu.key && `معالج ${x.cpu.title.replace(/^(Intel|AMD) /, "")}`, x.gb !== k.gb && `رام ${x.gb} جيجا`].filter(Boolean).join(" و") || "تخزين أكبر";
+    const auto = o.auto, step = extra.step; delete o.auto; delete o.step; if (auto) delete o.budget;
+    st.b = { ...o, ids: L.map((x) => [x.p.id, x.q]), t: k.total, ...(r.up ? { up: r.up.total } : {}), ...(r.down ? { dn: r.down.total } : {}) };
+    const lead1 = `${note}رتّبت لك ${o.use === "work" ? "تجميعة للعمل والمونتاج" : "تجميعة ألعاب"}${auto || step ? "" : ` ضمن ${M(o.budget)}`} من القطع المتوفرة الآن:\n\n${L.map((x) => `${x.label}: ${x.title}، ${M(x.p.price * x.q)}`).join("\n")}\n\nالمجموع: ${M(k.total)}`;
+    const tips = [k.gpu && o.use !== "work" && `مناسبة ${k.gpu.res.replace(/^ال/, "لل")}.`, "القطع متوافقة حسب مواصفاتها، ويراجعها الموظف قبل البيع.", o.have?.includes("gpu") && !o.ig && "اذكر للموظف موديل كرتك ليتأكد من مزود الطاقة وطول الكيس.",
+      r.top && !auto && !step && left > 300 ? `هذه أقوى تجميعة من المتوفر عندنا، فلا داعي لصرف كل ميزانيتك.` : !auto && !step && left >= 300 && `يبقى من ميزانيتك ${M(left)}: ${left >= (Advisor.desk(ix, k.total).find((x) => x[0] === "شاشة")?.[1].price || 1e9) ? "تكفي لشاشة أو لكيبورد وماوس وسماعة" : "تكفي لكيبورد وماوس"}.`,
+      r.up && `أقوى: بـ ${M(r.up.total)} (${auto || step ? `زيادة ${M(r.up.total - k.total)} عن هذه` : `أعلى من ميزانيتك بـ ${M(r.up.total - o.budget)}`}) تحصل على ${vs(r.up)}.`, r.down && `أوفر: بـ ${M(r.down.total)} مع ${vs(r.down)}.`].filter(Boolean);
+    return [txt(lead1), { t: "cards", hits: L.map((x) => N.view(x.p)), labels: L.map((x) => x.label), kit: 1 }, txt(`${tips.join("\n")}\n\nاكتب «نعم» لأجهّز طلبها${r.up ? "، أو «أقوى»" : ""}${r.down ? "، أو «أرخص»" : ""}، أو اذكر ميزانية أخرى.`)];
+  }
+  function takeKit(ix, st) { // الزبون وافق على التجميعة
+    const ids = st.b.ids; st.o = { ...(st.o || {}), pid: ids[0][0], qty: ids[0][1], more: ids.slice(1), kit: 1 }; const t = st.b.t;
+    const d = Advisor.desk(ix, t); st.add = d.map((x) => x[1].id); st.hits = [];
+    return { t, d };
+  }
+  const sum = (ix, o) => [[o.pid, o.qty || 1], ...(o.more || [])].reduce((a, [id, q]) => a + (byId(ix, id)?.price || 0) * q, 0);
+  function buyKit(ix, st) {
+    const { t, d } = takeKit(ix, st), out = proceed(ix, st, ""), head = `ممتاز، جهّزت لك التجميعة كاملة بـ ${M(t)}.`;
+    return d.length ? [txt(`${head}\nوتحتاج معها إن لم تكن عندك:`), { t: "cards", hits: d.map((x) => N.view(x[1])), labels: d.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(`لإضافة شيء منها اكتب «أضف 1» أو «أضف الكل».\n${out[0].text}`)] : [txt(`${head}\n\n${out[0].text}`)];
+  }
+  function kitTalk(ix, st, text, f, words, now) { // تعديل التجميعة المعروضة
+    const b = st.b, money = Advisor.budgetIn(text);
+    if (b.short && (RX.yes.test(f) || /(ارفع|نرفع|زيد|اعرض|وريني)/.test(f)) && words <= 5) return kit(ix, st, "", now, { budget: money || b.short, step: money ? 0 : 1 });
+    if (b.ask && (money || /العاب|قيمنق|جيمنج|مونتاج|عمل|شغل|تصميم|برمجه/.test(f))) return kit(ix, st, text, now);
+    if (!b.ids) return null;
+    if ((RX.yes.test(f) || RX.want.test(f) || /^(نبي|ناخذ|خذيت)(ها|هم)?$/.test(f)) && words <= 4 && !money) return buyKit(ix, st);
+    if (/(ارخص|اوفر|خفض|نقص|اقل|نزل)/.test(f) && words <= 6 && !money) return b.dn ? kit(ix, st, "", now, { budget: b.dn, step: 1 }) : [txt(`هذه أوفر تجميعة متوافقة بنفس المستوى الآن (${M(b.t)}). إن كان عندك قطعة جاهزة مثل الكيس أو التخزين فقل لي «عندي كيس» وأحذفها من السعر.`)];
+    if (/(اقوي|احسن|افضل|ارفع|اعلي|زيد)/.test(f) && words <= 6 && !money) return b.up ? kit(ix, st, "", now, { budget: b.up, step: 1 }) : [txt(`هذه أقوى تجميعة متوافقة من المتوفر عندنا الآن (${M(b.t)}). اكتب «نعم» لأجهّز طلبها.`)];
+    if (/(^| )(بكم|قداش|كم) /.test(f) && !money) return null;
+    const w = Advisor.wishes(text, b), key = (x) => JSON.stringify([x.budget || 0, x.use || "", x.have || [], x.gpu || "", x.cpu || "", x.white || 0, x.ig || 0]);
+    return words <= 10 && key(w) !== key(b) ? kit(ix, st, text, now) : null;
+  }
+
+  // ---------------- ملحقات تناسب جهاز الزبون ----------------
+  const NEED = [["charger", /شاحن|شواحن|راس/], ["cable", /كابل|كيبل|سلك|وصله/], ["case", /كفر|جراب|غلاف|بيت/], ["protector", /حمايه|لاصق|لزقه|سكرين|زجاج|واقي/], ["powerbank", /باور ?بانك|بانك/], ["headphone", /سماع/], ["bag", /حقيبه|شنطه/], ["mouse", /ماوس|فاره/], ["controller", /يد|دراع|تحكم/], ["game", /لعبه|العاب/]];
+  const FITS = /(مناسب|يناسب|تناسب|يصلح|يركب|متوافق|ملحقات|اكسسوارات|اكسسوار|لوازم|شن (ناخذ|نحتاج|نشري|نشتري) (معاه|معاها|مع))/;
+  function fitTalk(ix, st, text, now, device = "") {
+    const f = F(text), need = (NEED.find(([, rx]) => rx.test(f)) || [""])[0], cur = st.o?.pid ? byId(ix, st.o.pid) : st.hits?.length === 1 ? byId(ix, st.hits[0]) : null;
+    let p = null; for (const s of [device, text]) if (!p && s && Advisor.models(s).size) p = { id: 0, price: 2500, name: Advisor.modelName([...Advisor.models(s)].pop()) };
+    if (!p && cur && Advisor.kindOf(cur)) p = cur;
+    if (!p) { const h = srch(ix, clean(device, 60) || itemOf(text) || text, 8).hits.find((x) => Advisor.kindOf(x)); if (h) p = h; }
+    if (!p || !Advisor.kindOf(p)) return null;
+    const L = Advisor.fit(ix, p, need); if (!L.length) return need ? missing(st, text, now, { kind: "product", section: "accessories" }) : null;
+    st.add = L.map((x) => x[1].id); st.hits = L.map((x) => x[1].id); if (!ORDER.includes(st.step) && st.step !== "confirm") st.step = "";
+    const dev = p.id ? Advisor.short(p) : p.name;
+    return [txt(need ? `هذا ما يناسب ${dev} من عندنا:` : `هذه أهم ملحقات ${dev} من عندنا:`), { t: "cards", hits: L.map((x) => N.view(x[1])), labels: L.map((x, i) => `${i + 1}. ${x[0]}`) }, txt(st.o?.pid ? "لإضافتها إلى طلبك اكتب «أضف 1» أو «أضف الكل»." : need && L.length > 1 ? "اكتب رقم ما يعجبك لأجهّز طلبك، أو «أضف 1 و 3» لأكثر من منتج." : L.length > 1 ? "اكتب «أضف 1» أو «أضف الكل» لأجهّز طلبك." : "هل أجهّز لك الطلب؟"), ...(st.o?.pid ? resume(st) : [])];
+  }
+
+  // ---------------- الإضافة إلى الطلب والحذف منه ----------------
+  const ORD = [["1", "الاول", "الاولي", "واحد"], ["2", "الثاني", "الثانيه", "اثنين"], ["3", "الثالث", "الثالثه", "ثلاثه"], ["4", "الرابع", "الرابعه", "اربعه"]];
+  function put2(ix, st, ids) {
+    if (st.b?.ids && !st.o?.pid) takeKit(ix, st);
+    const o = st.o || (st.o = {}), got = []; for (const id of ids) { const h = byId(ix, id); if (!h) continue; got.push(h); if (!o.pid) { o.pid = h.id; o.qty = 1; continue; } if (o.pid === h.id) { o.qty = (o.qty || 1) + 1; continue; } o.more = o.more || []; const e = o.more.find((x) => x[0] === h.id); if (e) e[1]++; else if (o.more.length < 14) o.more.push([h.id, 1]); }
+    if (!got.length) return null; st.add = (st.add || []).map((x) => (ids.includes(x) ? 0 : x)); if (!st.add.some(Boolean)) delete st.add; // الأرقام التي رآها الزبون لا تتغير if (st.hits?.length) st.hits = [];
+    return proceed(ix, st, `أضفت إلى طلبك: ${got.map((h) => `${Advisor.short(h)} (${h.price_text})`).join("، ")}.\nالمجموع الآن: ${M(sum(ix, o))}`);
+  }
+  function cart(ix, st, text, f, words) {
+    let m = /^(?:و ?)?(اضف|اضيف|ضيف|ضيفلي|اضفلي|ضيفها|اضفها|زيد|زيدلي|حط|حطلي)(?: (?:لي|معاه|معاها|رقم))*(?: (.+))?$/.exec(f);
+    const bare = !m && st.add && st.step === "name" && /^[1-4](( |,|و|و )+[1-4])*$/.test(f); if (bare) m = [f, "", f];
+    if (m && (st.add || st.o?.pid || st.b?.ids)) {
+      const rest = (m[2] || "").trim(), weak = /^زيد/.test(m[1] || ""), A = st.add || [];
+      if (A.some(Boolean) && (/^(ها|الكل|كلهم|كلها|الجميع|كل|كل شي|كلو)$/.test(rest) || (!rest && !weak))) return put2(ix, st, A.filter(Boolean));
+      const w = rest.split(/[ ,]+| و/).map((x) => x.replace(/^و(?=\S)/, "")), ix1 = ORD.map((o, i) => (w.some((x) => o.includes(x)) ? i : -1)).filter((i) => i >= 0 && A[i]); if (ix1.length && w.length <= 6) return put2(ix, st, ix1.map((i) => A[i]));
+      if (rest) { const t = N.parse(rest).terms, w = rest.split(" ").map((x) => x.replace(/^(ال|و)/, "")).filter((x) => x.length > 1), need = NEED.find(([, rx]) => rx.test(rest))?.[1], hit = A.filter((id) => { const p = id && byId(ix, id); return p && ((t.length && t.some((x) => N.parse(p.name).terms.includes(x))) || w.some((x) => F(p.name).split(" ").includes(x)) || need?.test(F(p.name))); }); if (hit.length === 1) return put2(ix, st, hit); }
+      if (rest && !weak && !/ميزاني/.test(rest)) { const r = find(ix, rest), L = r.hits.filter((h) => h.available); if (L.length && (st.o?.pid || st.b?.ids)) { if (st.b?.ids && !st.o?.pid) takeKit(ix, st); const step = st.step; st.add = L.map((h) => h.id); st.hits = []; st.step = step || "name"; return [txt("اختر ما أضيفه إلى طلبك:"), { t: "cards", hits: L }, txt("اكتب «أضف 1» مثلاً، أو أكمل بياناتك لنكمل الطلب.")]; } }
+    }
+    m = /^(احذف|حذف|شيل|نحي|حيد|امسح|بلا) (?:لي |رقم )?(.+)$/.exec(f);
+    if (m && st.o?.pid && st.o.more?.length) {
+      const o = st.o, L = [[o.pid, o.qty || 1], ...o.more], n = +m[2]; let i = n >= 1 && n <= L.length ? n - 1 : -1; if (i < 0) { const t = N.parse(m[2]).terms; i = L.findIndex(([id]) => { const p = byId(ix, id); return p && t.length && t.every((x) => N.parse(p.name).terms.includes(x)); }); }
+      if (i >= 0) { const [gone] = L.splice(i, 1), h = byId(ix, gone[0]); o.pid = L[0][0]; o.qty = L[0][1]; o.more = L.slice(1); return proceed(ix, st, `حذفت ${Advisor.labelOf(h)}. المجموع الآن: ${M(sum(ix, o))}`); }
+    }
+    if (st.add && ORDER.includes(st.step)) { if (/^(لا|لالا|لا لا|لا شكرا|لا خلاص)$/.test(f) || /^(بدون|بلا) (اضافات|شي|شيء)$|^لا (شكرا|ما نبيش|بدون).*$/.test(f)) { delete st.add; return proceed(ix, st, "حاضر، بدون إضافات."); } if (RX.yes.test(f) && words <= 2) return [txt("أي ملحق أضيف؟ اكتب «أضف 1» مثلاً، أو أرسل اسمك ورقم هاتفك ومدينتك وعنوانك لنكمل.")]; }
+    return null;
+  }
+
   const miss = (r, text) => (r.exact || r.over || r.out ? "" : itemOf(text));
   // ردود لا تحتاج ذكاء اصطناعياً، وهي أيضاً البديل عند انقطاعه
   function rules(ix, st, text, now, sure) {
     const f = F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ").trim(), choice = f.replace(/^((خلاص|باهي|تمام|طيب|اوكي|نبي|ابي|ابغي|اريد|نريد|عطيني|اعطيني|هات|اختار|نختار|خذيت|ناخذ|بناخذ|اطلب|نطلب|عجبني|عجبتني|عاجبني|عاجبتني)\s+)+/, "").replace(/^(حبتين|قطعتين|زوز|\d{1,2} (حبات|قطع|حبه|قطعه))\s+(من\s+)?/, ""), ordering = ORDER.includes(st.step), words = f.split(" ").length;
     const asks = /[؟?]/.test(text) || (words > 1 && ASKS.test(f)); // سؤال، ولو بلا علامة استفهام
-    if (RX.no.test(f) && words <= 3) { if (st.step || st.o?.pid) { st.step = ""; st.hits = []; if (st.o) { delete st.o.pid; delete st.o.qty; } return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
+    const c = cart(ix, st, text, f, words); if (c) return c;
+    if (st.b && !ordering && st.step !== "confirm") { const k = kitTalk(ix, st, text, f, words, now); if (k) return k; }
+    if ((RX.no.test(f) && words <= 3) || /^(لا |خلاص |لا خلاص )*(الغي|الغاء|كنسل|بطلت)( الطلب| الطلبيه| كل شي)?$/.test(f)) { if (st.step || st.o?.pid || st.b) { st.step = ""; st.hits = []; delete st.b; delete st.add; if (st.o) for (const k of ["pid", "qty", "more", "kit"]) delete st.o[k]; return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
     if (st.step === "confirm" && RX.yes.test(f) && words <= 4) return done(ix, st, now);
     if (!ordering && st.hits?.length) {
       const i = PICK.findIndex((r) => r.test(choice)); if (i >= 0 && st.hits[i]) return begin(ix, st, st.hits[i], text);
@@ -233,10 +355,17 @@ const Brain = (() => {
     }
     if (RX.thanks.test(f) && words <= 8 && !N.parse(f.replace(RX.thanks, " ").replace(/(جزيلا|جدا|كثير|كتير|هلبا|واجد|لك|ليك|لكم|خوي|اخي|يا|والله|علي|المساعده|ربي|يحفظك|الله|الصحه|العافيه|الف|خيرا|ما قصرت|بارك|فيك)/g, " ")).terms.length) return [txt(SAY.thanks)];
     if (st.step === "phone" && phoneIn(text)[0] && words <= 4) { put(st, { phone: phoneIn(text)[0] }); return proceed(ix, st); }
+    if (st.b?.ids && !st.o?.pid && phoneIn(text)[0]) { put(st, fields(text, "")); return buyKit(ix, st); } // أرسل بياناته مباشرة بعد التجميعة
     if (ordering && !asks) { // بيانات واضحة لا تحتاج تفسيراً
       const x = fields(text, st.step), parts = text.split(/[\n،,]+/).filter((y) => y.trim()).length;
       if ((x.name && x.city) || (x.phone && parts >= 3) || (st.step === "city" && x.city && cityIn(text) && words <= 3)) { put(st, x); return proceed(ix, st); }
     }
+    if (/^(كفر|واقي)$/.test(st.q || "") && !ordering && Advisor.models(text).size && words <= 7) { const r = find(ix, `${st.q} ${text}`); if (r.hits.length) return shown1(st, r, text); } // أجاب عن «لأي جهاز؟»
+    const cover = !ordering && words <= 4 && !Advisor.models(text).size && N.parse(text); if (cover && cover.terms.length && cover.terms.every((t, i) => (i ? t === "monitor" : ["case", "protector"].includes(t)))) { st.q = cover.terms[0] === "case" ? "كفر" : "واقي"; st.hits = []; return [txt(`لأي جهاز؟ اكتب الموديل، مثل: آيفون 17 برو ماكس، وأعرض عليك ${st.q === "كفر" ? "الكفرات" : "الواقيات"} المتوفرة له.`)]; }
+    const only = st.q && !ordering && /^(?:(?:في|حدود|بحدود|في حدود|ميزانيتي|تقريبا|حوالي|تحت|اقل من|الي|ب|عندي|معاي|نبي) ?)*(\d{2,5})(?: ?(?:دينار|د ل|جنيه|دل))?(?: تقريبا| بس)?$/.exec(f); // أجاب عن سؤال الميزانية
+    if (only) { const r = find(ix, `${st.q} تحت ${only[1]}`); if (r.hits.length) return shown1(st, r, text); }
+    if (BUILD.test(f) && !ordering && !/لابتوب|لاب توب/.test(f)) return kit(ix, st, text, now);
+    if ((FITS.test(f) || (/شاحن|كابل|كيبل/.test(f) && words <= 8 && !ordering && !/سياره|لاسلكي|مغناطيس|ماج|magsafe|قاعده|ساعه|\d ?(واط|w)/.test(f))) && Advisor.models(text).size) { const k = fitTalk(ix, st, text, now); if (k) return k; }
     if (SELL.test(f)) return [{ ...txt(SAY.sell, talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }, ...resume(st)];
     if (PAYALL.test(f)) { st.miss = ["pay", "خدمة دفع إلكتروني"]; return [{ ...txt(SAY.pay + late(now), seek(st.src, "pay", "")), cta: "أكمل على واتساب", ask: ["pay", "خدمة دفع إلكتروني"] }, ...resume(st)]; }
     if (sure) return null; // ما بعد هذا يفهمه الذكاء الاصطناعي أفضل
@@ -258,14 +387,20 @@ const Brain = (() => {
     }
     if (st.hits?.length > 1 && RX.want.test(f) && words <= 3) return [txt("أي منتج تقصد؟ اكتب رقمه.")];
     const r = find(ix, text);
-    if (!r.terms.length) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
+    if (!r.terms.length || (r.terms.length === 1 && /^(جهاز|اجهزه|حاجه|شي)$/.test(r.terms[0]))) return st.miss && VAGUE.test(F(itemOf(text) || "سعر")) ? missing(st, text, now) : [txt(SAY.what)];
     if (!r.hits.length) return r.terms.some((t) => ix.df.has(t)) || HOME.test(f) || FIELD.test(f) ? missing(st, text, now) : [{ ...txt(SAY.unclear + late(now), talk(st.src)), cta: "تكلّم مع موظف", more: [{ caption: "تصفّح موقعنا", url: SHOP }] }];
-    return promo(st, showHits(st, r.hits, lead(r), miss(r, text)));
+    return shown1(st, r, text);
   }
+  const shown1 = (st, r, text) => { const out = promo(st, showHits(st, r.hits, lead(r), miss(r, text), r.up && { ...r.up, over: r.max })); if (r.wide) st.q = r.terms.join(" "); return out; };
 
   // ---------------- الذكاء الاصطناعي ----------------
   const SYSTEM = `أنت «مساعد النخبة»، المساعد الآلي لمتجر النخبة للإلكترونات في طبرق، ليبيا. تكلم الزبائن في ماسنجر وإنستغرام وتيك توك.
 هدفك: تفهم ما يريده الزبون، وتعرض عليه المنتج المناسب من متجرنا، وتسهّل عليه حتى يكتمل طلبه.
+
+الزبون محتار غالباً، وأنت مستشاره الصادق:
+- اختر له خياراً واحداً هو الأنسب لاستعماله وميزانيته، وضعه أولاً في ids، وقل السبب في جملة من اسمه أو وصفه (مثل: «رقم 1 الأنسب للدراسة لأن رامه 16 جيجا»).
+- لا تدفعه للأغلى: إن كان الأرخص يكفي استعماله فقل ذلك. وإن كانت زيادة بسيطة تعطيه فرقاً واضحاً فاقترح رفع الميزانية واذكر ماذا يكسب.
+- إن سأل «أيهم أحسن؟» فاحسم له بين المعروض، ولا ترد السؤال عليه.
 
 أسلوبك:
 - عربية بسيطة وودودة يفهمها الليبي، جملة أو جملتان، وسؤال واحد على الأكثر. افهم اللهجة الليبية (نبي = أريد، شن = ماذا، قداش = كم، باهي = حسناً، توا = الآن).
@@ -285,7 +420,7 @@ const Brain = (() => {
 قواعد لا تكسرها:
 - لا تذكر سعراً أو توفراً أو مواصفة إلا إن كانت مكتوبة في «المنتجات» أدناه. لا تخترع منتجاً.
 - لا تعد بخصم أو هدية أو موعد تسليم أو مدة ضمان. وفي الشكاوى اعتذر فقط وحوّله للموظف: لا تعد باسترجاع أو تبديل أو تعويض.
-- تعرف عن كل منتج اسمه وسعره وتوفره فقط. إن سأل عن مواصفة فابحث عنها في اسم المنتج واذكرها (مثل 8GB أو 20 واط)، وإن لم تكن في الاسم فقل إن التفاصيل في صفحة المنتج على موقعنا.
+- تعرف عن كل منتج اسمه وسعره وتوفره ووصفه المكتوب فقط. إن سأل عن مواصفة فابحث عنها في الاسم والوصف واذكرها، وإن لم تكن فيهما فقل إن التفاصيل في صفحة المنتج على موقعنا.
 - إن كان في «المنتجات» ما يناسب طلبه فاختر show فوراً، ولا تؤخره بسؤال.
 - لا تفترض أن الزبون يملك جهازاً لم يذكره.
 - خدمات الدفع الإلكتروني كلها متوفرة عندنا: اختر missing مع kind "pay"، والنظام يؤكدها ويفتح واتساب. لا تذكر سعرها.
@@ -300,6 +435,8 @@ action واحدة من:
 - "chat": رد كلامي فقط (تحية، سؤال عام، مقارنة بين منتجات معروضة، توضيح ما يحتاجه الزبون).
 - "show": اعرض منتجات من «المنتجات». أضف "ids":[أرقام id، حتى 3] الأنسب أولاً، واكتب في reply لماذا تناسبه.
 - "search": المنتجات أدناه لا تناسب الطلب، فابحث بكلمات أخرى. أضف "query" (نوع المنتج والماركة والموديل فقط، بلا صفات مثل ممتاز ورخيص)، و"max" إن ذكر ميزانية. للطلبات العامة اختر أنت نوعاً واحداً محبوباً، مثل: "ساعة ذكية" أو "سماعات لاسلكية" أو "مكبر صوت" هدية للكبار، و"سماعة العاب" أو "ماوس العاب" لمن يحب الألعاب، و"لابتوب" للدراسة.
+- "build": يريد كمبيوتر من قطع (تجميعة) أو يغيّر التجميعة المعروضة. أضف ما ذكره فقط: "budget" رقم، و"use": "gaming" أو "work"، و"want" القطعة التي يريدها أو عنده. النظام يختار القطع المتوافقة ويحسب السعر، فلا تختر القطع بنفسك.
+- "fit": يريد ملحقاً يناسب جهازه (شاحن، كابل، كفر، حماية، حقيبة، يد). أضف "device" اسم جهازه من كلامه، و"need" الملحق إن حدده.
 - "missing": يريد خدمة، أو شيئاً ليس في «المنتجات». أضف "item" اسم ما يريده من كلامه بلا أفعال (مثل: "تصليح شاشة ايفون")، و"kind":
   "pay" لخدمات الدفع الإلكتروني: شحن رصيد ليبيانا والمدار، شدات وجواهر الألعاب، كروت وبطاقات ايتونز وقوقل بلاي وبلايستيشن وستيم، بطاقات فيزا وماستركارد، اشتراكات، دفع أونلاين.
   "service" لخدمة أخرى: صيانة، برمجة، تحويل أموال.
@@ -322,14 +459,17 @@ action واحدة من:
 الزبون: "انا احمد من بنغازي 0912345678" ← {"action":"info","name":"احمد","city":"بنغازي","phone":"0912345678","reply":""}
 الزبون: "عندكم ثلاجات؟" ← {"action":"missing","kind":"product","item":"ثلاجات","alt":["ثلاجة","براد","refrigerator"],"section":"home"}
 الزبون: "نبي نشحن شدات ببجي" ← {"action":"missing","kind":"pay","item":"شدات ببجي"}
+الزبون: "نبي نصاوب جهاز نلعب عليه فورتنايت ومعاي 9 الاف" ← {"action":"build","budget":9000,"use":"gaming"}
+الزبون: "خذيت ايفون 15 شن الشاحن اللي يمشي معاه" ← {"action":"fit","device":"ايفون 15","need":"شاحن"}
 الزبون: "غالي شوية" ← {"action":"chat","reply":"أفهمك. قل لي الميزانية التي تناسبك وأبحث لك عن بديل متوفر."}`;
 
-  function brief(ix, st, cand, now) {
+  function brief(ix, st, cand, now, desc = {}) {
     const o = st.o || {}, p = o.pid && byId(ix, o.pid);
     const L = [];
-    if (cand.length) L.push("المنتجات:\n" + cand.map((h) => `id ${h.id} | ${h.name} | ${h.price_text} | ${h.stock_text}${st.hits?.includes(h.id) ? ` | معروض على الزبون برقم ${st.hits.indexOf(h.id) + 1}` : ""}`).join("\n"));
+    if (cand.length) L.push("المنتجات:\n" + cand.map((h) => `id ${h.id} | ${h.name} | ${h.price_text} | ${h.stock_text}${desc[h.id] ? ` | وصفه: ${desc[h.id]}` : ""}${st.hits?.includes(h.id) ? ` | معروض على الزبون برقم ${st.hits.indexOf(h.id) + 1}` : ""}`).join("\n"));
     else L.push("المنتجات: لا نتائج لهذه الرسالة.");
-    if (p) L.push(`طلب مفتوح: ${p.name}. البيانات التي عندنا: ${ORDER.filter((k) => o[k]).map((k) => LABEL[k] + ": " + o[k]).join("، ") || "لا شيء"}. الناقص: ${ORDER.filter((k) => !o[k]).map((k) => LABEL[k]).join("، ") || "لا شيء، ننتظر تأكيده"}.`);
+    if (st.b?.ids) L.push(`تجميعة معروضة على الزبون الآن: ${st.b.ids.map(([id, q]) => { const x = byId(ix, id); return x ? Advisor.labelOf(x) + (q > 1 ? ` × ${q}` : "") : ""; }).join("، ")}. المجموع ${N.money(st.b.t)}. القطع متوافقة. إن وافق عليها اختر confirm، وإن أراد تغييرها اختر build.`);
+    if (p) L.push(`طلب مفتوح: ${p.name}${st.o.more?.length ? ` ومعه ${st.o.more.map(([id]) => byId(ix, id)?.name.slice(0, 40)).join("، ")}` : ""}. البيانات التي عندنا: ${ORDER.filter((k) => o[k]).map((k) => LABEL[k] + ": " + o[k]).join("، ") || "لا شيء"}. الناقص: ${ORDER.filter((k) => !o[k]).map((k) => LABEL[k]).join("، ") || "لا شيء، ننتظر تأكيده"}.`);
     L.push(closed(now) ? "المحل مغلق الآن." : "المحل مفتوح الآن.");
     return L.join("\n\n");
   }
@@ -356,18 +496,19 @@ action واحدة من:
   const said = (st, text) => F([text, ...(st.h || []).filter((x) => x[0] === "c").map((x) => x[1])].join(" "));
   const heard = (v, all) => { const w = F(v).split(/\s+/).filter((x) => x.length > 1); return w.length > 0 && w.every((x) => all.includes(x)); };
 
-  async function smart(ix, st, text, body, now, llm, t0, limit) {
+  async function smart(ix, st, text, body, now, llm, t0, limit, detail) {
     const shown = (st.hits || []).map((id) => byId(ix, id)).filter(Boolean);
     const ordering = ORDER.includes(st.step) || st.step === "confirm";
-    let cand = [...shown]; if (!ordering) for (const h of N.search(ix, body, 6).hits) if (!cand.some((x) => x.id === h.id)) cand.push(h);
+    let cand = [...shown]; const f0 = ordering ? null : find(ix, body); if (f0) for (const h of [...f0.hits, ...(f0.up ? [f0.up] : []), ...srch(ix, body, 6).hits]) if (!cand.some((x) => x.id === h.id)) cand.push(h);
     cand = cand.slice(0, 8);
     const hist = (st.h || []).slice(-8).map(([w, c]) => ({ role: w === "c" ? "user" : "assistant", content: c }));
     let searched = null;
     for (let k = 0; k < 2; k++) {
-      const a = readJSON(await llm({ system: SYSTEM + "\n\n---\n" + brief(ix, st, cand, now) + (searched ? "\n\nهذه نتائج بحثك. اختر show بما يناسب طلبه فعلاً، أو missing إن لم يكن فيها ما طلبه. لا تختر search مرة أخرى." : ""), messages: [...hist, { role: "user", content: text }], budget: limit - (Date.now() - t0) }));
-      const found = (r) => (r.weak ? missing(st, text, now, r.weak) : promo(st, showHits(st, r.hits, lead(r), miss(r, text))));
+      const desc = detail && cand.length ? await detail(cand.map((h) => h.id)).catch(() => ({})) : {};
+      const a = readJSON(await llm({ system: SYSTEM + "\n\n---\n" + brief(ix, st, cand, now, desc) + (searched ? "\n\nهذه نتائج بحثك. اختر show بما يناسب طلبه فعلاً، أو missing إن لم يكن فيها ما طلبه. لا تختر search مرة أخرى." : ""), messages: [...hist, { role: "user", content: text }], budget: limit - (Date.now() - t0) }));
+      const found = (r) => (r.weak ? missing(st, text, now, r.weak) : shown1(st, r, text));
       if (!a || typeof a.action !== "string") return searched ? found(searched) : null;
-      const facts = brief(ix, st, cand, now), say = safe(a.reply, text + " " + facts, facts);
+      const facts = brief(ix, st, cand, now, desc), say = safe(a.reply, text + " " + facts, brief(ix, st, cand, now));
       switch (a.action) {
         case "show": {
           const hits = (Array.isArray(a.ids) ? a.ids : [a.ids]).map((id) => cand.find((h) => h.id === +id)).filter(Boolean).slice(0, 3);
@@ -388,10 +529,12 @@ action واحدة من:
         case "info": {
           const all = said(st, text), f = {}; for (const key of ["name", "city", "address"]) if (a[key]) { if (heard(a[key], all)) f[key] = String(a[key]); else { const w = fields(text, ""); if (w[key]) f[key] = w[key]; } }
           const ph = N.phone(String(a.phone || "")) || phoneIn(text)[0]; if (ph && nums(all.replace(/[\s\-]/g, "")).join(" ").includes(ph.slice(1))) f.phone = ph; if (+a.qty > 0 && nums(text).includes(String(+a.qty))) f.qty = +a.qty;
-          if (!st.o?.pid) { put(st, f); return shown.length === 1 ? begin(ix, st, shown[0].id) : [txt((say || "تمام، حفظت بياناتك.") + "\n" + (shown.length ? "أي منتج تريد؟ اكتب رقمه." : "أي منتج تريد؟"))]; }
+          if (!st.o?.pid) { put(st, f); if (st.b?.ids) return buyKit(ix, st); return shown.length === 1 ? begin(ix, st, shown[0].id) : [txt((say || "تمام، حفظت بياناتك.") + "\n" + (shown.length ? "أي منتج تريد؟ اكتب رقمه." : "أي منتج تريد؟"))]; }
           if (!put(st, f)) return null; return proceed(ix, st);
         }
-        case "confirm": return st.step === "confirm" ? done(ix, st, now) : st.o?.pid ? proceed(ix, st) : shown.length === 1 ? begin(ix, st, shown[0].id) : null;
+        case "build": { const u = clean(`${text} ${typeof a.want === "string" ? a.want : ""}`, 300), x = {}; if (+a.budget >= 300 && nums(said(st, text)).some((n) => +a.budget === +n || +a.budget === +n * 1000 || Math.abs(+a.budget - +n * 1000) === 500)) x.budget = +a.budget; if (["gaming", "work"].includes(a.use)) x.use = a.use; return kit(ix, st, u, now, x); }
+        case "fit": return fitTalk(ix, st, `${text} ${clean(a.need, 40)}`, now, clean(a.device, 60)) || (searched ? found(searched) : null);
+        case "confirm": if (st.b?.ids && !st.o?.pid) return buyKit(ix, st); return st.step === "confirm" ? done(ix, st, now) : st.o?.pid ? proceed(ix, st) : shown.length === 1 ? begin(ix, st, shown[0].id) : null;
         case "cancel": return rules(ix, st, "إلغاء", now);
         case "shipping": { const c = (a.city && heard(a.city, said(st, text)) && String(a.city)) || cityIn(text) || st.o?.city; if (c) return [shipTo(ix, st, c), ...resume(st)]; if (!ordering) st.step = "ship"; return [txt(say && /[؟?]/.test(say) ? say : SAY.ship)]; }
         case "location": return [txt(SAY.location, talk(st.src)), ...resume(st)];
@@ -405,7 +548,7 @@ action واحدة من:
           const names = [itemOf(String(a.item || "")) || body, ...(Array.isArray(a.alt) ? a.alt : []).slice(0, 4).map((x) => clean(x, 40)).filter(Boolean)];
           const r = find(ix, names[0]); if (r.hits.length && r.exact) return found(r);
           const seen = new Set(cand.map((h) => h.id)), more = []; // بأسماء أخرى للمنتج نفسه
-          for (const n of names) for (const h of N.search(ix, n, 4).hits) if (!seen.has(h.id)) { seen.add(h.id); more.push(h); }
+          for (const n of names) for (const h of srch(ix, n, 4).hits) if (!seen.has(h.id)) { seen.add(h.id); more.push(h); }
           if (!more.length || Date.now() - t0 > limit * 0.55) return missing(st, text, now, a);
           searched = { hits: more.slice(0, 3), terms: [], exact: false, weak: a }; cand = more.slice(0, 8); continue;
         }
@@ -435,7 +578,7 @@ action واحدة من:
     else {
       const body = g.hi && !ORDER.includes(st.step) ? g.rest : text; // السؤال دون التحية
       out = rules(ix, st, body, now, !!opt.llm);
-      if (!out && opt.llm) { const keep = JSON.stringify(st); try { out = await smart(ix, st, text, body, now, opt.llm, t0, opt.limit || 8200); by = "ai"; } catch (e) { out = null; if (opt.onError) opt.onError(e); } if (!out) st = JSON.parse(keep); }
+      if (!out && opt.llm) { const keep = JSON.stringify(st); try { out = await smart(ix, st, text, body, now, opt.llm, t0, opt.limit || 8200, opt.detail); by = "ai"; } catch (e) { out = null; if (opt.onError) opt.onError(e); } if (!out) st = JSON.parse(keep); }
       if (!out) { out = rules(ix, st, body, now, false); by = "rules"; }
       if (g.hi && !ORDER.includes(before) && out[0].text && !/^(وعليكم|صباح|مساء|مرحبا|أهلا|اهلا)/.test(F(out[0].text).replace(/^و?عليكم/, "وعليكم"))) out[0] = { ...out[0], text: `${g.hi}.\n${out[0].text}` };
     }

@@ -25,6 +25,15 @@ async function load() {
 const enc = (o) => { const s = JSON.stringify(o); let b = ""; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 127 ? s[i] : c >= 0x600 && c < 0x680 ? String.fromCharCode(c - 0x600 + 128) : "\x7f" + String.fromCharCode(c >> 8, c & 255); } return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const dec = (t) => { try { const b = atob(String(t).replace(/-/g, "+").replace(/_/g, "/")); let s = ""; for (let i = 0; i < b.length; i++) { const c = b.charCodeAt(i); if (c === 127) { s += String.fromCharCode((b.charCodeAt(i + 1) << 8) | b.charCodeAt(i + 2)); i += 2; } else s += String.fromCharCode(c > 127 ? c - 128 + 0x600 : c); } const o = JSON.parse(s); return o && typeof o === "object" ? o : null; } catch { return null; } };
 
+// وصف المنتج من كتالوجنا، ليشرح المساعد الفرق بين الخيارات. نأخذ منه الجمل التي فيها مواصفات
+const notes = new Map();
+const gist = (j) => { const L = String(j.description || "").replace(/\s+/g, " ").split(/(?<=[.!؟]) |، (?=\D{12})|[•|]/).map((x) => x.trim()).filter(Boolean), s = L.filter((x) => /\d/.test(x)); return (s.length ? s : L).join("، ").slice(0, 170); };
+const detail = async (ids) => {
+  const out = {}; if (notes.size > 1500) notes.clear();
+  await Promise.race([Promise.all(ids.slice(0, 8).map(async (id) => { try { if (!notes.has(id)) { const r = await fetch(`${DATA}products/${id}.json`, { cf: { cacheTtl: 3600 } }); notes.set(id, r.ok ? gist(await r.json()) : ""); } out[id] = notes.get(id); } catch {} })), new Promise((r) => setTimeout(r, 600))]);
+  return out;
+};
+
 const wait = (ms) => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
 // النموذج الأول، وإن تأخر أو تعطل يعمل الثاني معه، ونأخذ أول جواب سليم
 const ai = (env, used, models = MODELS) => env?.AI && (async ({ system, messages, budget }) => {
@@ -42,14 +51,15 @@ const ai = (env, used, models = MODELS) => env?.AI && (async ({ system, messages
 const split = (t, n) => { const out = []; while (t.length > n) { let k = t.lastIndexOf("\n", n); if (k < n / 3) k = t.lastIndexOf(" ", n); if (k < n / 3) k = n; out.push(t.slice(0, k).trim()); t = t.slice(k).trim(); } if (t) out.push(t); return out; };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trim() + "…" : s);
 
-function block(channel, r) { // صيغة ManyChat
+function block(channel, r, origin = "", before = null) { // صيغة ManyChat
   const ig = channel === "instagram", messages = [], src = SOURCE[channel];
-  for (const m of r.out) {
+  for (let m of r.out) {
+    if (m.t === "order" && m.wa.length > 1500) { const o = before?.o || {}; m = { ...m, wa: `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, o.more || [], o.kit ? 1 : 0, channel])}` }; } // طلب بعدة منتجات: رابط قصير يفتح واتساب
     if (m.t === "cards") {
-      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.map((h, i) => ({
-        title: cut(`${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
+      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.slice(0, 10).map((h, i) => ({
+        title: cut(m.labels ? `${m.labels[i]}: ${h.name}` : `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
         ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}), action_url: h.url,
-        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }],
+        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, ...(m.kit ? [] : [h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }])],
       })) });
       continue;
     }
@@ -62,8 +72,9 @@ function block(channel, r) { // صيغة ManyChat
 function plain(origin, r, before) { // تيك توك: لا أزرار روابط، فنكتب الرابط في سطر وحده
   const L = [];
   for (const m of r.out) {
-    if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
-    else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address])}`); }
+    if (m.kit) continue; // قائمة القطع بأسعارها مكتوبة في الرسالة نفسها
+    if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.labels ? m.labels[i] + ": " : m.hits.length > 1 ? i + 1 + ". " : ""}${m.labels ? cut(h.name, 60) : h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
+    else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, ...(o.more ? [o.more, o.kit ? 1 : 0] : [])])}`); }
     else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\n${m.ask ? `الموظف على واتساب:\n${origin}/w/${enc(m.ask)}` : `https://wa.me/${Nukhba.CONFIG.whatsapp}`}` : "") + (m.more || []).map((b) => `\nموقعنا:\n${b.url}`).join(""));
   }
   return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
@@ -82,8 +93,8 @@ export default {
         return Response.redirect(v ? Brain.seek(SOURCE.tiktok, "stock", Nukhba.view(v)) : text && kind !== "stock" ? Brain.seek(SOURCE.tiktok, kind, text) : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
       if (path.startsWith("/t/")) {
-        const [pid, qty, name, phone, city, address] = dec(path.slice(3)) || [], ix = await load();
-        const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, source: SOURCE.tiktok });
+        const [pid, qty, name, phone, city, address, more, kit, from] = dec(path.slice(3)) || [], ix = await load();
+        const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
       if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "__V__" });
@@ -93,8 +104,8 @@ export default {
       const ix = await load(), before = dec(b.custom_fields?.[FIELD] ?? b[FIELD]);
       // الذكاء الاصطناعي لزبائن صفحتنا فقط، حتى لا يستهلك أحد الحصة المجانية
       const used = [];
-      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used, url.searchParams.get("m") === "2" ? [...MODELS].reverse() : MODELS) : null, limit: LIMIT, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
-      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r), 200, [r.by, ...used].join(" "));
+      const r = await Brain.turn(ix, before, b.last_input_text ?? b.text ?? "", { source: SOURCE[channel], llm: ours && !busy(id) ? ai(env, used, url.searchParams.get("m") === "2" ? [...MODELS].reverse() : MODELS) : null, limit: LIMIT, detail, onError: (e) => console.log("ai", String(e?.message || e).slice(0, 120)) });
+      return json(path === "/text" ? plain(url.origin, r, before) : block(channel, r, url.origin, before), 200, [r.by, ...used].join(" "));
     } catch (e) {
       console.log("error", String(e?.message || e).slice(0, 120));
       const text = "أهلاً بك في النخبة للإلكترونات. تعذّر عليّ البحث الآن، والموظف يخدمك على واتساب.", link = "https://wa.me/" + Nukhba.CONFIG.whatsapp;
