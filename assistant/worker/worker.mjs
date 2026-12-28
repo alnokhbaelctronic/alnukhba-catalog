@@ -416,9 +416,11 @@ const Brain = (() => {
   }
   const resume = (st) => (ORDER.includes(st.step) ? [txt("نكمل طلبك: " + ASK[st.step])] : st.step === "confirm" ? [txt("هل أرسل الطلب؟ اكتب «نعم» أو ما تريد تعديله.")] : []);
 
+  const ASKS = /^(كم|بكم|قداش|وين|فين|اين|هل|شن|شنو|شنهو|ما هو|ما هي|كيف|متي|امتي|وقتاش|ليش|علاش|عندكم|عندك|توصلو|توصلوا|تقبلو|تقبلوا|تقدرو|تقدروا|فيه|في توصيل|ينفع|يصير|نقدر)( |$)/;
   // ردود لا تحتاج ذكاء اصطناعياً، وهي أيضاً البديل عند انقطاعه
   function rules(ix, st, text, now, sure) {
     const f = F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ").trim(), choice = f.replace(/^(نبي|ابي|ابغي|اريد|نريد|عطيني|اعطيني|هات|اختار|نختار|خذيت|ناخذ|بناخذ|اطلب|نطلب)\s+/, ""), ordering = ORDER.includes(st.step), words = f.split(" ").length;
+    const asks = /[؟?]/.test(text) || (words > 1 && ASKS.test(f)); // سؤال، ولو بلا علامة استفهام
     if (RX.no.test(f) && words <= 3) { if (st.step || st.o?.pid) { st.step = ""; st.hits = []; if (st.o) { delete st.o.pid; delete st.o.qty; } return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
     if (st.step === "confirm" && RX.yes.test(f) && words <= 4) return done(ix, st, now);
     if (!ordering && st.hits?.length) {
@@ -427,13 +429,13 @@ const Brain = (() => {
     }
     if (RX.thanks.test(f) && words <= 8 && !N.parse(f.replace(RX.thanks, " ").replace(/(جزيلا|جدا|كثير|كتير|هلبا|واجد|لك|ليك|لكم|خوي|اخي|يا|والله|علي|المساعده|ربي|يحفظك|الله|الصحه|العافيه|الف|خيرا|ما قصرت|بارك|فيك)/g, " ")).terms.length) return [txt(SAY.thanks)];
     if (st.step === "phone" && phoneIn(text)[0] && words <= 4) { put(st, { phone: phoneIn(text)[0] }); return proceed(ix, st); }
-    if (ordering && !/[؟?]/.test(text)) { // بيانات واضحة لا تحتاج تفسيراً
+    if (ordering && !asks) { // بيانات واضحة لا تحتاج تفسيراً
       const x = fields(text, st.step), parts = text.split(/[\n،,]+/).filter((y) => y.trim()).length;
       if ((x.name && x.city) || (x.phone && parts >= 3) || (st.step === "city" && x.city && cityIn(text) && words <= 3)) { put(st, x); return proceed(ix, st); }
     }
     if (sure) return null; // ما بعد هذا يفهمه الذكاء الاصطناعي أفضل
     if (RX.angry.test(f)) return [txt(SAY.sorry + late(now), talk(st.src))];
-    const q = /[؟?]/.test(text) || !ordering;
+    const q = asks || !ordering;
     if (q && RX.deal.test(f)) return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
     if (q && RX.location.test(f)) return [txt(SAY.location, talk(st.src)), ...resume(st)];
     if (q && RX.payment.test(f)) return [txt(SAY.payment), ...resume(st)];
