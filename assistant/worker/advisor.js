@@ -86,6 +86,7 @@ const Advisor = (() => {
         const mb = g.mobo.find((m) => m.socket === c.socket && m.ddr === ddr && m.grade >= c.heat && !(m.grade === 1 && c.gen > 12)); if (!mb) continue; // H610 للجيل 12 فقط
         for (const cool of one(g.cool.find((x) => x.grade >= c.heat))) for (const r of rams(ddr)) for (const v of have.has("gpu") ? [null] : g.gpu) {
           if (v && o.gpu && v.key !== o.gpu) continue;
+          if (v && o.res && !v.res.includes(o.res)) continue; // دقة اللعب التي طلبها
           if (v && v.score > cg * 1.35 * 1.95) continue; // كرت قوي مع معالج ضعيف يضيع مال الزبون
           const need = (v ? v.psu : 450) + (c.heat === 3 ? 100 : 0), ps = g.psu.find((x) => x.watt >= need); if (!ps && !have.has("psu")) continue;
           const fits = g.case.filter((x) => (x.atx || !mb.atx) && x.rad >= cool.rad && x.len >= (v && v.score >= 200 ? 345 : 0) && (cool.rad || cool.grade < 2 || x.h >= 160)), cs = (o.white && fits.find((x) => x.white)) || fits[0]; if (!cs && !have.has("case")) continue;
@@ -124,6 +125,7 @@ const Advisor = (() => {
 
   // «عندي كرت» و«بدون كيسة» و«بكرت 4060» و«مونتاج»
   const PW = [["gpu", /كرت|كارت|gpu|vga/], ["case", /كيس|صندوق|هيكل/], ["ram", /رام|ram/], ["ssd", /هارد|ssd|تخزين|قرص/], ["psu", /باور|مزود|psu/], ["cpu", /معالج|بروسيسور|cpu/], ["mobo", /لوحه ام|مذر|بورده/], ["cool", /مبرد|كولر/]];
+  const resIn = (f) => (/(^| )(4k|2160p?|uhd|فور كي)( |$)/.test(f) ? "4K" : /(^| )(2k|1440p?|qhd|تو كي)( |$)/.test(f) ? "1440p" : "");
   function wishes(text, prev = {}) {
     const f = " " + F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ") + " ", o = { ...prev }, b = budgetIn(text); let m;
     delete o.ids; if (b) o.budget = b;
@@ -132,6 +134,7 @@ const Advisor = (() => {
     if ((m = /(?:(rtx|gtx|rx|كرت|كارت|شاشه|ب) ?)?(\d{4}) ?(ti|تي اي|تي)? ?(super|سوبر|xt)?(?= )/.exec(f)) || /\d{4}/.test(f)) for (const x of f.matchAll(/(\d{4}) ?(ti|تي اي|تي)? ?(super|سوبر|xt)?(?= )/g)) { if (+x[1] === b) continue; const s = x[1] + (x[2] ? "ti" : "") + (x[3] ? (x[3] === "xt" ? "xt" : "super") : ""), k = ["rtx", "rx", "gtx"].map((a) => a + s).find((a) => GPU[a]); if (k) o.gpu = k; }
     if ((m = / (?:core )?i([3579])( |-)/.exec(f))) o.cpu = { tier: +m[1] }; else if (/ryzen|رايزن| amd | اي ام دي /.test(f)) o.cpu = { brand: "amd" }; else if (/ intel | انتل /.test(f)) o.cpu = { brand: "intel" };
     if (/ابيض|بيضاء|وايت|white/.test(f)) o.white = 1;
+    if (resIn(f)) o.res = resIn(f);
     return o;
   }
 
@@ -219,5 +222,5 @@ const Advisor = (() => {
 
   const labelOf = (p) => { const x = part({ p }); return x && LABEL[x.t] ? `${LABEL[x.t]}: ${x.title || short(p)}` : short(p); };
 
-  return { type, TYPE, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
+  return { type, TYPE, resIn, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
 })();
