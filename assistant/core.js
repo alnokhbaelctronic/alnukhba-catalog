@@ -38,7 +38,7 @@ const Nukhba = (() => {
     ["فلاش ميموري", "flash"], ["فلاش ميموري", "flash"], ["واقيه عدسه", "protector"], ["حاميه عدسه", "protector"], ["يد تحكم", "controller"], ["وحده تحكم", "controller"], ["يد العاب", "controller"], ["يد بلايستيشن", "controller playstation"],
     ["pro max", "promax"], ["برو ماكس", "promax"], ["لوحه مفاتيح", "keyboard"], ["لوحه المفاتيح", "keyboard"], ["كي بورد", "keyboard"],
     ["airpods", "airpods"], ["اير بودز", "airpods"], ["ايربودز", "airpods"], ["سماعه راس", "headphone"], ["سماعات راس", "headphone"],
-    ["مكبر صوت", "speaker"], ["مضخم صوت", "speaker"], ["قرص ssd", "ssd"], ["نينتندو سويتش", "nintendo switch"],
+    ["مكبر صوت", "speaker"], ["ساعه ذكيه", "watch"], ["ساعات ذكيه", "watch"], ["smart watch", "watch"], ["smart watches", "watch"], ["مضخم صوت", "speaker"], ["قرص ssd", "ssd"], ["نينتندو سويتش", "nintendo switch"],
     ["عندكم", " "], ["لو سمحت", " "], ["السلام عليكم", " "], ["من فضلك", " "], ["صباح الخير", " "], ["مساء الخير", " "],
   ];
   const WORDS = {
@@ -158,7 +158,13 @@ const Nukhba = (() => {
   }
 
   function search(ix, q, limit = 3) {
-    const { terms, max } = parse(q);
+    const { terms, max } = parse(q), r = match(ix, terms, max, limit);
+    if (r.hits.length || !terms.length) return r;
+    // «شاحن آيفون» ولا شاحن باسمه: نعرض الشواحن، ونقول إنها الأقرب
+    const kind = terms.filter((t) => KIND.has(t) && !DEVICE.includes(t) && ix.df.has(t));
+    return kind.length && kind.length < terms.length ? { ...match(ix, kind, max, limit), terms, exact: false } : r;
+  }
+  function match(ix, terms, max, limit) {
     if (!terms.length) return { terms, max, hits: [] };
     const exp = terms.map((t) => {
       if (ix.df.has(t)) return [t];
@@ -173,17 +179,17 @@ const Nukhba = (() => {
     if (kind) terms.forEach((t, i) => { if (!exp[i].length && !/\d/.test(t)) weight[i] = Math.min(...known) * 0.3; });
     const alt = terms.map((t) => ALT[t] || []);
     const total = weight.reduce((a, b) => a + b, 0), wantsAcc = terms.some((t) => ACCESSORY.has(t)), wantsPart = !terms.includes("laptop") && terms.some((t) => PARTS.has(t));
-    const res = [];
+    const res = [], words = terms.some((t) => !/^\d/.test(t));
     for (const it of ix.items) {
       if (max && it.p.price > max) continue;
-      let s = 0, miss = 0;
+      let s = 0, miss = 0, word = !words;
       terms.forEach((t, i) => {
-        if (exp[i].some((v) => it.set.has(v))) s += weight[i];
-        else if (alt[i].some((v) => it.set.has(v))) s += weight[i] * 0.8;
+        if (exp[i].some((v) => it.set.has(v))) { s += weight[i]; if (!/^\d/.test(t)) word = true; }
+        else if (alt[i].some((v) => it.set.has(v))) { s += weight[i] * 0.8; word = true; }
         else if (!COLORS.has(t)) miss += /\d/.test(t) ? 2 : 1;
       });
       const cover = s / total;
-      if (cover < 0.55) continue;
+      if (cover < 0.55 || !word) continue; // تطابق رقم وحده لا يكفي
       let score = cover - miss * 0.12;
       const off = (it.link && !terms.some((t) => WORN.has(t))) || (!wantsAcc && it.acc.length > 0) || (wantsPart && it.laptop) || (!wantsAcc && !wantsPart && terms.includes("laptop") && !it.laptop);
       if (off) score -= 0.3;
@@ -196,7 +202,7 @@ const Nukhba = (() => {
     res.sort((a, b) => b.score - a.score || a.p.price - b.p.price);
     const best = res[0];
     const hits = best ? res.filter((r) => r.miss <= best.miss && (best.off || !r.off) && r.score > best.score - 0.45).slice(0, limit) : [];
-    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, hits: hits.map((h) => view(h.p)) };
+    return { terms, max, total: res.filter((r) => best && r.miss <= best.miss && (best.off || !r.off)).length, exact: !!best && best.miss === 0, off: !!best && best.off, hits: hits.map((h) => view(h.p)) };
   }
 
   const money = (n) => { const [a, b] = String(Math.round(n * 100) / 100).split("."); return a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? "." + b : "") + " د.ل"; };

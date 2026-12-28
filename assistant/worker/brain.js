@@ -37,6 +37,7 @@ const Brain = (() => {
   };
   const PICK = [/^(1|١|واحد|الاول|الاولي|رقم 1|رقم واحد)$/, /^(2|٢|اثنين|الثاني|الثانيه|رقم 2|رقم اثنين)$/, /^(3|٣|ثلاثه|الثالث|الثالثه|رقم 3|رقم ثلاثه)$/, /^(4|الرابع|رقم 4)$/];
 
+  const count = (s) => { const f = F(s), m = /(?:^| )(\d{1,2}) ?(?:حبات|حبه|قطع|قطعه)( |$)/.exec(f); return m ? +m[1] : /(^| )(حبتين|قطعتين|زوز|ثنتين|تنتين)( |$)/.test(f) ? 2 : /(^| )(ثلاث|تلات|ثلاثه|تلاته) (حبات|قطع)( |$)/.test(f) ? 3 : 0; };
   const txt = (text, wa) => ({ t: "text", text, wa: wa || "" });
   const wa = (msg) => `https://wa.me/${N.CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
   const talk = (src, about) => wa(`السلام عليكم، ${about ? "أريد هذا المنتج من" : "أريد الطلب من"} النخبة للإلكترونات.\n${about ? `المنتج: ${about.name}\nالسعر: ${about.price_text}\n${about.url}` : "المنتج: "}\nالمدينة: \nالمصدر: ${src}`);
@@ -106,7 +107,11 @@ const Brain = (() => {
     return [txt(lead), { t: "cards", hits }, ...(tail ? [txt(tail)] : [])];
   }
   function find(ix, q, max) { // المتوفر أولاً، ولا نترك الزبون أمام منتج نفد فقط
-    const r = N.search(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    let r = N.search(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    if (r.max && (!r.hits.length || r.off)) { // لا شيء بهذه الميزانية: الأرخص من النوع نفسه، لا ملحقاته
+      const all = N.search(ix, r.terms.join(" "), 60), ok = all.off ? [] : all.hits.filter((h) => h.available).sort((a, b) => a.price - b.price).slice(0, 3);
+      if (ok.length) return { ...all, max: r.max, over: r.max, hits: ok };
+    }
     if (r.hits.length && r.exact && !r.hits.some((h) => h.available)) {
       const near = r.terms.filter((t) => !/\d/.test(t)).slice(0, 2).join(" "), alt = near ? N.search(ix, near + (r.max ? " تحت " + r.max : ""), 3).hits.filter((h) => h.available && !r.hits.some((x) => x.id === h.id)) : [];
       if (alt.length) return { ...r, hits: [r.hits[0], ...alt.slice(0, 2)], out: true };
@@ -115,14 +120,15 @@ const Brain = (() => {
     return r;
   }
   function lead(r) {
+    if (r.over) return `لم أجد ضمن ${N.money(r.over)}. هذا أرخص ما لدينا:`;
     if (r.out) return r.hits.some((h) => h.available) ? "المنتج الذي طلبته نفدت كميته الآن. هذا هو، ومعه بديل متوفر:" : "وجدته، لكن كميته نفدت الآن. يخبرك الموظف إن كان سيتوفر قريباً.";
     return r.exact ? (r.hits.length > 1 ? "هذا ما وجدته لك:" : "وجدته لك:") : "لم أجد المطلوب بالضبط، وهذا أقرب ما لدينا:";
   }
 
-  function begin(ix, st, id) { // الزبون اختار منتجاً
-    const h = byId(ix, id); if (!h) return [txt(SAY.what)];
-    st.o = { ...(st.o || {}), pid: h.id, qty: 1 }; st.hits = [h.id];
-    return proceed(ix, st, (h.available ? `اختيار جميل: ${h.name}\nالسعر: ${h.price_text}` : `${h.name}\nالسعر: ${h.price_text}\nنفدت كميته الآن، وأسجّل طلبك ليخبرك الموظف إن كان سيتوفر.`));
+  function begin(ix, st, id, text = "") { // الزبون اختار منتجاً
+    const h = byId(ix, id), n = count(text); if (!h) return [txt(SAY.what)];
+    st.o = { ...(st.o || {}), pid: h.id, qty: n > 0 && n < 100 ? n : 1 }; st.hits = [h.id];
+    return proceed(ix, st, (h.available ? `اختيار جميل: ${h.name}\nالسعر: ${h.price_text}${st.o.qty > 1 ? `\nالكمية: ${st.o.qty}` : ""}` : `${h.name}\nالسعر: ${h.price_text}\nنفدت كميته الآن، وأسجّل طلبك ليخبرك الموظف إن كان سيتوفر.`));
   }
   function proceed(ix, st, head = "") {
     const o = st.o, miss = ORDER.filter((k) => !o[k]), pre = head ? head + "\n\n" : "";
@@ -162,12 +168,12 @@ const Brain = (() => {
   const ASKS = /^(كم|بكم|قداش|وين|فين|اين|هل|شن|شنو|شنهو|ما هو|ما هي|كيف|متي|امتي|وقتاش|ليش|علاش|عندكم|عندك|توصلو|توصلوا|تقبلو|تقبلوا|تقدرو|تقدروا|فيه|في توصيل|ينفع|يصير|نقدر)( |$)/;
   // ردود لا تحتاج ذكاء اصطناعياً، وهي أيضاً البديل عند انقطاعه
   function rules(ix, st, text, now, sure) {
-    const f = F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ").trim(), choice = f.replace(/^(نبي|ابي|ابغي|اريد|نريد|عطيني|اعطيني|هات|اختار|نختار|خذيت|ناخذ|بناخذ|اطلب|نطلب)\s+/, ""), ordering = ORDER.includes(st.step), words = f.split(" ").length;
+    const f = F(text).replace(/[؟?!.,،]+/g, " ").replace(/\s+/g, " ").trim(), choice = f.replace(/^((خلاص|باهي|تمام|طيب|اوكي|نبي|ابي|ابغي|اريد|نريد|عطيني|اعطيني|هات|اختار|نختار|خذيت|ناخذ|بناخذ|اطلب|نطلب|عجبني|عجبتني|عاجبني|عاجبتني)\s+)+/, "").replace(/^(حبتين|قطعتين|زوز|\d{1,2} (حبات|قطع|حبه|قطعه))\s+(من\s+)?/, ""), ordering = ORDER.includes(st.step), words = f.split(" ").length;
     const asks = /[؟?]/.test(text) || (words > 1 && ASKS.test(f)); // سؤال، ولو بلا علامة استفهام
     if (RX.no.test(f) && words <= 3) { if (st.step || st.o?.pid) { st.step = ""; st.hits = []; if (st.o) { delete st.o.pid; delete st.o.qty; } return [txt(SAY.cancel)]; } return [txt("حاضر. إن احتجت أي شيء فأنا هنا.")]; }
     if (st.step === "confirm" && RX.yes.test(f) && words <= 4) return done(ix, st, now);
     if (!ordering && st.hits?.length) {
-      const i = PICK.findIndex((r) => r.test(choice)); if (i >= 0 && st.hits[i]) return begin(ix, st, st.hits[i]);
+      const i = PICK.findIndex((r) => r.test(choice)); if (i >= 0 && st.hits[i]) return begin(ix, st, st.hits[i], text);
       if (st.hits.length === 1 && st.step !== "confirm" && ((RX.yes.test(f) && words <= 3) || (RX.want.test(f) && words <= 3))) return begin(ix, st, st.hits[0]);
     }
     if (RX.thanks.test(f) && words <= 8 && !N.parse(f.replace(RX.thanks, " ").replace(/(جزيلا|جدا|كثير|كتير|هلبا|واجد|لك|ليك|لكم|خوي|اخي|يا|والله|علي|المساعده|ربي|يحفظك|الله|الصحه|العافيه|الف|خيرا|ما قصرت|بارك|فيك)/g, " ")).terms.length) return [txt(SAY.thanks)];
@@ -230,7 +236,7 @@ const Brain = (() => {
 action واحدة من:
 - "chat": رد كلامي فقط (تحية، سؤال عام، مقارنة بين منتجات معروضة، توضيح ما يحتاجه الزبون).
 - "show": اعرض منتجات من «المنتجات». أضف "ids":[أرقام id، حتى 3] الأنسب أولاً، واكتب في reply لماذا تناسبه.
-- "search": المنتجات أدناه لا تناسب الطلب، فابحث بكلمات أخرى. أضف "query" (نوع المنتج والماركة والموديل فقط، بلا صفات مثل ممتاز ورخيص)، و"max" إن ذكر ميزانية. للطلبات العامة مثل هدية أو جهاز للدراسة اختر أنت النوع المناسب.
+- "search": المنتجات أدناه لا تناسب الطلب، فابحث بكلمات أخرى. أضف "query" (نوع المنتج والماركة والموديل فقط، بلا صفات مثل ممتاز ورخيص)، و"max" إن ذكر ميزانية. للطلبات العامة اختر أنت نوعاً واحداً محبوباً، مثل: "ساعة ذكية" أو "سماعات لاسلكية" أو "مكبر صوت" هدية للكبار، و"سماعة العاب" أو "ماوس العاب" لمن يحب الألعاب، و"لابتوب" للدراسة.
 - "pick": الزبون قرر شراء منتج محدد. أضف "id".
 - "info": أعطى الزبون بيانات الطلب أو عدّلها. أضف ما ذكره فقط: "name","phone","city","address","qty".
 - "confirm": وافق على إرسال الطلب بعد المراجعة.
@@ -242,7 +248,7 @@ action واحدة من:
 
 أمثلة:
 الزبون: "السلام عليكم" ← {"action":"chat","reply":"وعليكم السلام ورحمة الله وبركاته، أهلاً بك في النخبة. كيف أساعدك؟"}
-الزبون: "نبي هدية لولدي يحب الالعاب في حدود 200" ← {"action":"search","query":"يد تحكم","max":200,"reply":""}
+الزبون: "نبي هدية لولدي يحب الالعاب في حدود 200" ← {"action":"search","query":"سماعة العاب","max":200,"reply":""}
 الزبون: "شن عندكم سماعات باهيات للرياضة" ← {"action":"show","ids":[أرقام من المنتجات],"reply":"هذه سماعات لاسلكية خفيفة تناسبك."}
 الزبون: "انا احمد من بنغازي 0912345678" ← {"action":"info","name":"احمد","city":"بنغازي","phone":"0912345678","reply":""}
 الزبون: "غالي شوية" ← {"action":"chat","reply":"أفهمك. قل لي الميزانية التي تناسبك وأبحث لك عن بديل متوفر."}`;
@@ -299,11 +305,11 @@ action واحدة من:
         case "search": {
           if (searched) return promo(st, showHits(st, searched.hits, lead(searched)));
           const max = +a.max > 0 ? +a.max : N.parse(text).max, r = find(ix, clean(a.query, 80) || body, max);
-          if (!r.hits.length) { const own = find(ix, body); if (own.hits.length) return promo(st, showHits(st, own.hits, lead(own))); const w = max && find(ix, clean(a.query, 80)); if (w?.hits?.length) return promo(st, showHits(st, w.hits, `لم أجد ضمن ${max} دينار. هذا أقرب ما لدينا:`)); return promo(st, [txt(SAY.none, talk(st.src))]); }
+          if (!r.hits.length) { const own = find(ix, body); if (own.hits.length) return promo(st, showHits(st, own.hits, lead(own))); return promo(st, [txt(SAY.none, talk(st.src))]); }
           if (Date.now() - t0 > limit * 0.55) return promo(st, showHits(st, r.hits, lead(r)));
           searched = r; cand = r.hits; continue;
         }
-        case "pick": { const h = cand.find((x) => x.id === +a.id) || (shown.length === 1 ? shown[0] : null); if (!h) return shown.length > 1 ? [txt("أي منتج تقصد؟ اكتب رقمه.")] : null; const all = said(st, text), f = fields(text, ""); if (f.phone) put(st, { phone: f.phone }); if (a.city && heard(a.city, all)) put(st, { city: a.city }); return begin(ix, st, h.id); }
+        case "pick": { const h = cand.find((x) => x.id === +a.id) || (shown.length === 1 ? shown[0] : null); if (!h) return shown.length > 1 ? [txt("أي منتج تقصد؟ اكتب رقمه.")] : null; const all = said(st, text), f = fields(text, ""); if (f.phone) put(st, { phone: f.phone }); if (a.city && heard(a.city, all)) put(st, { city: a.city }); return begin(ix, st, h.id, text); }
         case "info": {
           const all = said(st, text), f = {}; for (const key of ["name", "city", "address"]) if (a[key]) { if (heard(a[key], all)) f[key] = String(a[key]); else { const w = fields(text, ""); if (w[key]) f[key] = w[key]; } }
           const ph = N.phone(String(a.phone || "")) || phoneIn(text)[0]; if (ph && nums(all.replace(/[\s\-]/g, "")).join(" ").includes(ph.slice(1))) f.phone = ph; if (+a.qty > 0 && nums(text).includes(String(+a.qty))) f.qty = +a.qty;
