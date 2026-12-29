@@ -984,6 +984,7 @@ const Brain = (() => {
     const cover = !ordering && words <= 4 && !Advisor.models(text).size && N.parse(text); if (cover && cover.terms.length && cover.terms.every((t, i) => (i ? t === "monitor" : ["case", "protector"].includes(t)))) { st.q = cover.terms[0] === "case" ? "كفر" : "واقي"; st.hits = []; return [txt(`لأي جهاز؟ اكتب الموديل، مثل: آيفون 17 برو ماكس، وأعرض عليك ${st.q === "كفر" ? "الكفرات" : "الواقيات"} المتوفرة له.`)]; }
     if (!ordering && /سماع|ايربودز/.test(f) && /(ال|لل|ل)?جيم( |$)|رياض|جري|نجري|النادي|تطيح/.test(f) && !/العاب|قيمنق/.test(f)) { const s = sport(ix, st, N.parse(text).max, text); if (s) return s; }
     if (st.q === "sport" && !ordering) { const m = N.parse(text).max || +(/^\D{0,14}(\d{2,5})\D{0,12}$/.exec(f) || [])[1]; if (m >= 30) { const s = sport(ix, st, m, text); if (s) return s; } }
+    if (!ordering && !/\d{3,} ?(wh|w|واط)/.test(f)) { const t = N.parse(text); if (t.terms.includes("powerstation")) { const r = find(ix, `powerstation${t.max ? ` تحت ${t.max}` : ""}`); if (r.hits.length) return shown1(st, r, text); } } // محطات الطاقة لا الباوربانك
     const only = (st.q || st.hits?.length) && !ordering && !st.b && /^(?:(?:في|حدود|بحدود|في حدود|ميزانيتي|تقريبا|حوالي|تحت|اقل من|الي|ب|عندي|معاي|نبي) ?)*(\d{2,5})(?: ?(?:دينار|د ل|جنيه|دل))?(?: تقريبا| بس)?$/.exec(f); // أجاب عن سؤال الميزانية
     if (only && +only[1] >= 30) {
       const h = st.hits?.length && byId(ix, st.hits[0]), t = h && Object.keys(Advisor.TYPE).find((k) => Advisor.TYPE[k](F(h.name), h)); let r = st.q ? find(ix, `${st.q} تحت ${only[1]}`) : null;
@@ -1344,7 +1345,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "cec5ca3" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "4f8c1a5" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;
