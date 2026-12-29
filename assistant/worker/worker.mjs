@@ -1184,6 +1184,7 @@ action واحدة من:
     }
     st.h.push(["c", text.slice(0, 160)], ["a", out.map((m) => (m.t === "cards" ? "[عرضت: " + list(m.hits) + "]" : m.text)).join("\n").slice(0, 260)]);
     st.h = st.h.slice(-8);
+    while (st.h.length > 2 && JSON.stringify(st).length > 1300) st.h.splice(0, 2); // الطلبات الكبيرة تأخذ مكان أقدم الرسائل، حتى تبقى الحالة قصيرة في ManyChat
     return { state: st, out, by };
   }
 
@@ -1288,7 +1289,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "545aef7" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "dd30325" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;

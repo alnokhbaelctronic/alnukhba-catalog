@@ -654,6 +654,7 @@ action واحدة من:
     }
     st.h.push(["c", text.slice(0, 160)], ["a", out.map((m) => (m.t === "cards" ? "[عرضت: " + list(m.hits) + "]" : m.text)).join("\n").slice(0, 260)]);
     st.h = st.h.slice(-8);
+    while (st.h.length > 2 && JSON.stringify(st).length > 1300) st.h.splice(0, 2); // الطلبات الكبيرة تأخذ مكان أقدم الرسائل، حتى تبقى الحالة قصيرة في ManyChat
     return { state: st, out, by };
   }
 
