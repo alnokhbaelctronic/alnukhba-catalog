@@ -300,12 +300,15 @@ const Brain = (() => {
     const d = Advisor.desk(ix, st.b.t || 8000); if (!d.length) return null; st.add = d.map((x) => x[1].id);
     return [txt("هذه تناسب تجميعتك من عندنا:"), { t: "cards", hits: d.map((x) => N.view(x[1])), labels: d.map((x, i) => `${i + 1}. ${x[0]}`), kit: 2 }, txt("لإضافة شيء منها اكتب «أضف 1» أو «أضف الكل»، وسعرها مع التجميعة من الموظف على واتساب.")];
   }
-  const NOTCOST = /(توصيل|فريم|fps|واط|سرع|ضمان|جيجا|رام|يوم|مده|حجم|وزن)/, COST = /(^| )(بكم|ب?قداش|كم (سعر|ثمن|حق|تكلف|المجموع|توصل|تطلع|تسوي|تكون)\S*|ال?سعر\S*|ثمن\S*|ال?تكلف\S*|المجموع|الاجمالي)( |$)|غالي ولا/, PC = /^(cpu|gpu|ram|ssd|pc|case|مذربورد|مزود|طاقه|مبرد|كيس|كيسه|كرت|تجميعه?|قطعه?|قطع|جهاز|هذه|هذا|كامله|كلها)$/;
+  const NOTCOST = /(توصيل|فريم|fps|واط|سرع|ضمان|جيجا|رام|يوم|مده|حجم|وزن)/, COST = /(^| )(بكم|ب?قداش|كم (سعر|ثمن|حق|تكلف|المجموع|توصل|تطلع|تسوي|تكون)\S*|ال?سعر\S*|ثمن\S*|ال?تكلف\S*|المجموع|الاجمالي)( |$)|غالي ولا/, PC = /^(cpu|gpu|ram|ssd|pc|case|مذربورد|مزود|طاقه|مبرد|كيس|كيسه|كرت|تجميعه?|قطعه?|قطع|جهاز|هذه|هذا|كامله|كلها|لوحده|لوحدها|بروحه|بروحها|فيها|هنا|واتساب|ما|نبيش)$/;
   function kitTalk(ix, st, text, f, words, now) { // تعديل التجميعة المعروضة
     const b = st.b, money = Advisor.budgetIn(text);
     if (b.ask && (money || /العاب|قيمنق|جيمنج|مونتاج|عمل|شغل|تصميم|برمجه|افضل قيمه|مفتوح|ما ?عنديش|مش محدد|ما ?نعرف|مش عارف|متوسط|عادي|اختار|اي (حاجه|شي)|اقوي|احسن/.test(f))) return kit(ix, st, text, now);
     if (!b.ids) return null;
-    if (COST.test(f) && !NOTCOST.test(f) && !money && N.parse(text).terms.filter((t) => ix.df.has(t)).every((t) => PC.test(t))) return [kitBtn(ix, st, "سعر التجميعة يعطيه لك موظفنا على واتساب مباشرة. اضغط الزر، والقطع مكتوبة في الرسالة جاهزة للإرسال." + late(now))];
+    const fitsBudget = b.budget && (b.t <= b.budget ? "ضمن ميزانيتك التي ذكرتها" : b.t <= b.budget * 1.15 ? "أعلى قليلاً من ميزانيتك التي ذكرتها" : "أعلى من ميزانيتك التي ذكرتها");
+    if (fitsBudget && !money && words <= 9 && /ميزاني/.test(f) && /(قريب|بعيد|ضمن|داخل|تكفي|يكفي|تغطي|مناسب|فوق|اعلي|تتعدي|تفوت|كم|شن|باقي)/.test(f)) return [kitBtn(ix, st, `هذه التجميعة ${fitsBudget}. والسعر بالضبط من موظفنا على واتساب: اضغط الزر، والقطع مكتوبة في الرسالة.${late(now)}`)];
+    const probe = money && /(اكثر|اكتر|اقل|فوق|تحت|تطلع|توصل|تكلف|سعرها|حقها|تفوت)/.test(f) && (/[؟?]/.test(text) || /(^| )(ولا|هل|يعني)( |$)/.test(f)) && !/(ميزاني|خليها|نبيها|نبي|معاي|عندي)/.test(f); // «أكثر من 8 آلاف؟» سؤال عن السعر لا ميزانية
+    if (probe || COST.test(f) && !NOTCOST.test(f) && !money && N.parse(text).terms.filter((t) => ix.df.has(t)).every((t) => PC.test(t))) return [kitBtn(ix, st, "سعر التجميعة يعطيه لك موظفنا على واتساب مباشرة. اضغط الزر، والقطع مكتوبة في الرسالة جاهزة للإرسال." + late(now))];
     if (b.alt && /^(ال)?(بدائل|بدايل|بديل)/.test(f)) { const A = alternatives(ix, b.use, b.budget); if (A.length) return showHits(st, A, `هذه أجهزة جاهزة ضمن ${M(b.budget)}:`); }
     if (/(ملحقات|اكسسوار)/.test(f) || (words <= 6 && !money && !/(عندي|معاي|بدون|بلا|كرت|كارت)/.test(f) && /(^| )(ال)?(شاشه|كيبورد|لوحه مفاتيح|ماوس|فاره|سماعه)( |$)/.test(f))) { const d = deskFor(ix, st); if (d) return d; }
     if (st.add && /^(لا|لالا|لا لا|لا شكرا|لا خلاص|بدون|بلا اضافات|بدون اضافات)$/.test(f)) { delete st.add; return [kitBtn(ix, st, "حاضر، بدون إضافات. اضغط الزر ليعطيك الموظف السعر على واتساب.")]; }
@@ -566,7 +569,7 @@ action واحدة من:
     const L = [];
     if (cand.length) L.push("المنتجات:\n" + cand.map((h) => `id ${h.id} | ${h.name} | ${st.b?.ids && Advisor.part({ p: h }) ? "السعر من الموظف" : h.price_text} | ${h.stock_text}${desc[h.id] ? ` | وصفه: ${desc[h.id]}` : ""}${st.hits?.includes(h.id) ? ` | معروض على الزبون برقم ${st.hits.indexOf(h.id) + 1}` : ""}`).join("\n"));
     else L.push("المنتجات: لا نتائج لهذه الرسالة.");
-    if (st.b?.ids) L.push(`تجميعة معروضة على الزبون الآن: ${st.b.ids.map(([id, q]) => { const x = byId(ix, id); return x ? Advisor.labelOf(x) + (q > 1 ? ` × ${q}` : "") : ""; }).join("، ")}. ${(() => { const g = st.b.ids.map(([id]) => byId(ix, id)).map((x) => x && Advisor.part({ p: x })).find((x) => x?.t === "gpu"); return g && st.b.use !== "work" ? `تناسب ${g.res}. ` : ""; })()}القطع متوافقة. سعرها لا يُذكر أبداً، يعطيه الموظف على واتساب: إن سأل عن السعر أو وافق عليها فاختر confirm، وإن أراد تغييرها اختر build.`);
+    if (st.b?.ids) L.push(`تجميعة معروضة على الزبون الآن: ${st.b.ids.map(([id, q]) => { const x = byId(ix, id); return x ? Advisor.labelOf(x) + (q > 1 ? ` × ${q}` : "") : ""; }).join("، ")}. ${(() => { const g = st.b.ids.map(([id]) => byId(ix, id)).map((x) => x && Advisor.part({ p: x })).find((x) => x?.t === "gpu"); return g && st.b.use !== "work" ? `تناسب ${g.res}. ` : ""; })()}القطع متوافقة. ${st.b.budget ? `التجميعة ${st.b.t <= st.b.budget ? "ضمن ميزانيته" : "أعلى من ميزانيته"}. ` : ""}سعرها لا يُذكر أبداً، يعطيه الموظف على واتساب: إن سأل عن السعر أو وافق عليها فاختر confirm، وإن أراد تغييرها اختر build.`);
     if (p) L.push(`طلب مفتوح: ${p.name}${st.o.more?.length ? ` ومعه ${st.o.more.map(([id]) => byId(ix, id)?.name.slice(0, 40)).join("، ")}` : ""}. البيانات التي عندنا: ${ORDER.filter((k) => o[k]).map((k) => LABEL[k] + ": " + o[k]).join("، ") || "لا شيء"}. الناقص: ${ORDER.filter((k) => !o[k]).map((k) => LABEL[k]).join("، ") || "لا شيء، ننتظر تأكيده"}.`);
     L.push(closed(now) ? "المحل مغلق الآن." : "المحل مفتوح الآن.");
     return L.join("\n\n");
@@ -644,7 +647,7 @@ action واحدة من:
         case "payment": return [txt(SAY.payment), ...resume(st)];
         case "deal": return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
         case "warranty": return [txt(shown.length === 1 ? `${shown[0].name}: منتج أصلي ورسمي. مدة ضمانه يؤكدها لك الموظف.` : SAY.warranty, talk(st.src, shown.length === 1 ? shown[0] : null)), ...resume(st)];
-        case "staff": if (st.miss && !RX.angry.test(F(text))) return missing(st, "سعرها", now); return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
+        case "staff": if (st.b?.ids && !RX.angry.test(F(text))) return [kitBtn(ix, st, "تفضل، اضغط الزر ليفتح واتساب المحل وتجميعتك مكتوبة فيه، ويكمل معك الموظف." + late(now))]; if (st.miss && !RX.angry.test(F(text))) return missing(st, "سعرها", now); return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
         case "missing": { // قبل أن نقول «ليس عندنا» نبحث بأنفسنا
           if (f0?.wide && !a.kind?.match(/pay|service/)) return shown1(st, f0, text); // النوع نفسه عندنا
           if (two.length) return showHits(st, two, say || "هذان هما، وتفاصيل كل واحد في صفحته على موقعنا:");
@@ -662,7 +665,7 @@ action واحدة من:
           if (RX.deal.test(F(text))) return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
           // لا ينفي المساعد خدمة أو منتجاً من عنده: القرار للموظف
           if (say && DENY.test(F(say)) && (SERVICE.test(F(text)) || !shown.length)) return missing(st, text, now, a);
-          if (say && /(واتساب|موظف)/.test(say)) return st.miss ? missing(st, "سعرها", now) : [txt(say + late(now), talk(st.src)), ...resume(st)]; // ذكر الموظف يأتي معه زره
+          if (say && /(واتساب|موظف)/.test(say)) return st.b?.ids ? [kitBtn(ix, st, say + late(now))] : st.miss ? missing(st, "سعرها", now) : [txt(say + late(now), talk(st.src)), ...resume(st)]; // ذكر الموظف يأتي معه زره
           if (say) return [txt(say), ...(ordering && !/[؟?]/.test(say) ? resume(st) : [])]; return searched ? found(searched) : null;
         default: return null;
       }
