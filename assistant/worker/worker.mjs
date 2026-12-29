@@ -858,10 +858,10 @@ const Brain = (() => {
   // ---------------- مقارنة بين منتجين سمّاهما الزبون ----------------
   const VS = /(الفرق|فرق|مقارنه|قارن|احسن|افضل|انسب)|(^| )(ولا|والا|ام)( |$)/;
   function pair(ix, text) {
-    const f = F(text), out = [], add = (h) => { if (h && !out.some((x) => x.id === h.id)) out.push(h); }; if (!VS.test(f)) return out;
+    const f = F(text), out = [], add = (h) => { if (h && !out.some((x) => x.id === h.id)) out.push(h); }; if (!VS.test(f) || /تجميع/.test(f)) return out; const cap = N.parse(text).max;
     const mk = [...Advisor.models(text)]; if (mk.length > 1) for (const k of mk) { const L = N.search(ix, Advisor.modelName(k), 40).hits.filter((h) => Advisor.kindOf(h) && Advisor.models(h.name).has(k)); add(L.find((h) => h.available) || L[0]); }
     if (out.length < 2) { out.length = 0; const P = f.replace(/(^| )(شن|ايش|شنو|ما|هو|هي|ايهم|ايهما|اي|واحد|واحده|احسن|افضل|انسب|الفرق|فرق|مقارنه|قارن|بين|تنصحني|تنصح|بيه|محتار|ناخذ|نشري|نشتري|نبي)(?= |$)/g, " ").replace(/[؟?!.,،]/g, " ").split(/ (?:ولا|والا|ام|او|مع|و) | و(?=[a-z])/).map((x) => x.trim()).filter(Boolean); if (P.length > 1 && P.length < 4) for (const y of P) { const x = N.parse(y).terms.filter((t) => ix.df.has(t) || /^\d+$/.test(t)).join(" "), r = x ? srch(ix, x, 5) : { hits: [] }; if (r.exact && r.hits.length && (r.kind || r.terms.length > 1)) add(r.hits.find((h) => h.available) || r.hits[0]); } }
-    return out.length > 1 ? out.slice(0, 3) : [];
+    return out.length > 1 && !(cap && out.some((h) => h.price > cap * 1.3)) ? out.slice(0, 3) : [];
   }
 
   // ---------------- ملحقات تناسب جهاز الزبون ----------------
@@ -1302,7 +1302,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "1027b19" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "aa7635a" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;

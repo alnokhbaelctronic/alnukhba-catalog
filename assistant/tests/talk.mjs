@@ -1,0 +1,5 @@
+import fs from 'fs'; import vm from 'vm';
+const src=fs.readFileSync('core.js','utf8')+fs.readFileSync('advisor.js','utf8')+fs.readFileSync('brain.js','utf8')+'\n;globalThis.N=Nukhba;globalThis.B=Brain;globalThis.A=Advisor;'; vm.runInThisContext(src);
+export const ix=N.unpack(JSON.parse(fs.readFileSync('assistant.live.json','utf8')));
+export async function chat(msgs,o={}){ let st=null; for(const m of msgs){ const r=await B.turn(ix,st,m,{source:'فيسبوك',...o}); st=r.state; console.log('\n👤 '+m); for(const x of r.out) console.log(x.t==='cards'?'   🖼 '+x.hits.map((h,i)=>(x.labels?x.labels[i]+': ':(i+1)+'. ')+h.name.slice(0,45)+' ['+h.price+']').join(' | '):x.t==='order'?'   🤖 '+x.text+'\n   🔗 '+decodeURIComponent(x.wa).slice(0,o.full?3000:200):'   🤖 '+x.text.replace(/\n/g,'\n      ')+(x.wa?'  [زر]':'')); } console.log('   (state '+JSON.stringify(st).length+')\n'+'─'.repeat(60)); return st; }
+if(process.argv[1]?.endsWith('talk.mjs')) for(const c of process.argv.slice(2)) await chat(c.split('|'),{full:1});
