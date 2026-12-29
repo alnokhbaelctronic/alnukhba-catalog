@@ -803,7 +803,7 @@ const Brain = (() => {
       const say = `${note}بصراحة، ${M(o.budget)} لا تكفي تجميعة ${o.have ? "" : "كاملة "}${o.gpu ? `بكرت ${r.min.gpu.title}` : o.res ? `للعب بدقة ${o.res}` : "متوافقة"}. أرخصها من قطعنا الآن ${M(r.min.total)} (${name1(r.min)}).\nإن رفعت ميزانيتك ${M(r.short)} أعرضها لك: اكتب «ارفعها».`;
       return alt.length ? [txt(`${say}\n\nأو هذه بدائل جاهزة ضمن ميزانيتك:`), { t: "cards", hits: alt }, txt("اكتب رقم ما يعجبك، أو «ارفعها» لعرض التجميعة.")] : [{ ...txt(say, talk(st.src)), cta: "تكلّم مع موظف" }];
     }
-    const k = r.kit, L = Advisor.items(k), left = o.budget - k.total, vs = (x) => [x.gpu && x.gpu.key !== k.gpu?.key && `كرت ${x.gpu.title}`, x.cpu.key !== k.cpu.key && `معالج ${x.cpu.title.replace(/^(Intel|AMD) /, "")}`, x.gb !== k.gb && `رام ${x.gb} جيجا`].filter(Boolean).join(" و") || "تخزين أكبر";
+    const k = r.kit, L = Advisor.items(k), left = o.budget - k.total, vs = (x) => [x.gpu && x.gpu.key !== k.gpu?.key && `كرت ${x.gpu.title}`, x.cpu.key !== k.cpu.key && `معالج ${x.cpu.title.replace(/^(Intel|AMD) /, "")}`, x.gb !== k.gb && `رام ${x.gb} جيجا`, x.list.ssd?.[0].gb !== k.list.ssd?.[0].gb && x.list.ssd && `تخزين ${x.list.ssd[0].gb >= 1000 ? x.list.ssd[0].gb / 1000 + " تيرا" : x.list.ssd[0].gb + " جيجا"}`].filter(Boolean).join(" و") || "قطع أخرى";
     const auto = o.auto, step = extra.step; delete o.auto; delete o.step; if (auto) delete o.budget;
     st.b = { ...o, ids: L.map((x) => [x.p.id, x.q]), t: k.total, ...(r.up ? { up: r.up.total } : {}), ...(r.down ? { dn: r.down.total } : {}) };
     const lead1 = `${note}رتّبت لك ${o.use === "work" ? "تجميعة للعمل والمونتاج" : "تجميعة ألعاب"}${auto || step ? "" : ` ضمن ${M(o.budget)}`} من القطع المتوفرة الآن:\n\n${L.map((x) => `${x.label}: ${x.title}، ${M(x.p.price * x.q)}`).join("\n")}\n\nالمجموع: ${M(k.total)}`;
@@ -1302,7 +1302,7 @@ export default {
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });
         return Response.redirect(r.ok ? r.wa_link : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
-      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "aa7635a" });
+      if (path !== "/mc" && path !== "/text") return json({ ok: true, service: "nukhba-assistant", v: "437acc8" });
       if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
       const raw = await req.text(); if (raw.length > 60000) return json({ ok: false, error: "too_large" }, 413);
       const b = JSON.parse(raw), id = String(b.id || ""), ours = String(b.page_id || "").replace(/\D/g, "") === PAGE;

@@ -23,4 +23,5 @@ await one(['ps5 ولا xbox شن احسن لولدي'],/PlayStation 5[\s\S]*Xbox
 { const r=await B.turn(ix,null,'نبي تابلت لولدي للقراية',{source:'x',llm:async()=>JSON.stringify({action:'show',ids:[776],reply:'رقم 776 هو الأنسب للقراءة.'})}); const t=r.out.map(m=>m.text||'').join(' '); T('id becomes position',!/776/.test(t)&&(r.out.find(m=>m.t==='cards')?.hits.length||0)>1,t); }
 await one(['نبي شاشة للتصميم'],/اقتصادي/); await one(['نبي شاشة للتصميم','2500'],/ضمن 2,500/); await one(['محتاج سماعة للجيم ما تطيحش'],/للرياضة/,/ألعاب|Gaming/); await one(['محتاج سماعة للجيم ما تطيحش','200 دينار'],/للرياضة/,/ألعاب|Gaming/); await one(['نبي هاتف ب 6000'],/مستعمل/);
 T('no far-off pair',B.pair(ix,'عندي 6 الاف ومحتار ناخذ لابتوب قيمنق ولا تجميعة').length===0,0);
+await one(['نبي نبني جهاز للمونتاج ب 12 الف','ارخص شوية'],/أوفر: بـ [\d,]+ د\.ل مع تخزين 512 جيجا/);
 console.log('advisor fails',fail); process.exit(fail?1:0);
