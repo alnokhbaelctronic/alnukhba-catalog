@@ -2,6 +2,7 @@
 // POST /mc?channel=facebook|instagram  ← ManyChat Dynamic Block (نصوص وبطاقات منتجات وأزرار)
 // POST /text?channel=tiktok            ← ManyChat External Request (نص فقط)
 // GET  /w/<رمز>                         ← رابط قصير يفتح واتساب الموظف وفيه ما يبحث عنه الزبون
+// GET  /q/<رمز>                         ← رابط قصير يفتح واتساب بقطع التجميعة (بلا أسعار) ليعطي الموظف سعرها
 // GET  /t/<رمز>                         ← رابط قصير يفتح واتساب برسالة الطلب (لتيك توك)
 // لا تكتب شيئاً في Odoo أو الموقع. لا تحفظ محادثات ولا بيانات زبائن: حالة المحادثة تعود إلى ManyChat مع كل رد.
 const DATA = "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/";
@@ -55,11 +56,16 @@ function block(channel, r, origin = "", before = null) { // صيغة ManyChat
   const ig = channel === "instagram", messages = [], src = SOURCE[channel];
   for (let m of r.out) {
     if (m.t === "order" && m.wa.length > 1500) { const o = before?.o || {}; m = { ...m, wa: `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, o.more || [], o.kit ? 1 : 0, channel])}` }; } // طلب بعدة منتجات: رابط قصير يفتح واتساب
+    if (m.quote) m = { ...m, wa: `${origin}/q/${enc([...m.quote, channel])}` };
+    if (m.kit) { // قطع التجميعة: صورة واسم فقط، بلا سعر ولا رابط يظهر فيه السعر
+      messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.slice(0, 10).map((h, i) => ({ title: cut(`${m.labels[i]}${/^\d+$/.test(m.labels[i]) ? "." : ":"} ${h.name}`, 80), subtitle: h.stock_text, ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}) })) });
+      continue;
+    }
     if (m.t === "cards") {
       messages.push({ type: "cards", image_aspect_ratio: "square", elements: m.hits.slice(0, 10).map((h, i) => ({
         title: cut(m.labels ? `${m.labels[i]}: ${h.name}` : `${m.hits.length > 1 ? i + 1 + ". " : ""}${h.name}`, 80), subtitle: `${h.price_text}، ${h.stock_text}`,
         ...(h.image ? { image_url: h.image.replace("/img/", "/jpg/").replace(/\.webp$/, ".jpg") } : {}), action_url: h.url,
-        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, ...(m.kit ? [] : [h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }])],
+        buttons: [{ type: "url", caption: "عرض في الموقع", url: h.url }, h.available ? { type: "url", caption: "اطلب عبر واتساب", url: Brain.talk(src, h) } : { type: "url", caption: "اسأل عن توفره", url: Brain.seek(src, "stock", h) }],
       })) });
       continue;
     }
@@ -72,10 +78,11 @@ function block(channel, r, origin = "", before = null) { // صيغة ManyChat
 function plain(origin, r, before) { // تيك توك: لا أزرار روابط، فنكتب الرابط في سطر وحده
   const L = [];
   for (const m of r.out) {
-    if (m.kit) continue; // قائمة القطع بأسعارها مكتوبة في الرسالة نفسها
+    if (m.kit === 1) continue; // قائمة القطع مكتوبة في الرسالة نفسها
+    if (m.kit) { L.push(m.hits.map((h, i) => `${m.labels[i]}${/^\d+$/.test(m.labels[i]) ? "." : ":"} ${cut(h.name, 70)}`).join("\n")); continue; }
     if (m.t === "cards") L.push(m.hits.map((h, i) => `${m.labels ? m.labels[i] + ": " : m.hits.length > 1 ? i + 1 + ". " : ""}${m.labels ? cut(h.name, 60) : h.name}\n${h.price_text}، ${h.stock_text}\n${h.url}`).join("\n\n"));
     else if (m.t === "order") { const o = before?.o || {}; L.push(m.text.replace("اضغط الزر", "اضغط الرابط") + "\n" + `${origin}/t/${enc([o.pid, o.qty || 1, o.name, o.phone, o.city, o.address, ...(o.more ? [o.more, o.kit ? 1 : 0] : [])])}`); }
-    else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\n${m.ask ? `الموظف على واتساب:\n${origin}/w/${enc(m.ask)}` : `https://wa.me/${Nukhba.CONFIG.whatsapp}`}` : "") + (m.more || []).map((b) => `\nموقعنا:\n${b.url}`).join(""));
+    else L.push(m.text.replace(/اضغط الزر/g, "اضغط الرابط") + (m.wa ? `\n${m.quote ? `${origin}/q/${enc([...m.quote, "tiktok"])}` : m.ask ? `الموظف على واتساب:\n${origin}/w/${enc(m.ask)}` : `https://wa.me/${Nukhba.CONFIG.whatsapp}`}` : "") + (m.more || []).map((b) => `\nموقعنا:\n${b.url}`).join(""));
   }
   return { ok: true, reply: L.join("\n\n").slice(0, 1950), [FIELD]: enc(r.state) };
 }
@@ -92,6 +99,7 @@ export default {
         const text = String(what || "").replace(/[\u0000-\u001f]+/g, " ").slice(0, 160);
         return Response.redirect(v ? Brain.seek(SOURCE.tiktok, "stock", Nukhba.view(v)) : text && kind !== "stock" ? Brain.seek(SOURCE.tiktok, kind, text) : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302);
       }
+      if (path.startsWith("/q/")) { const a = dec(path.slice(3)); return Response.redirect(Array.isArray(a) ? Brain.quote(await load(), a, SOURCE[a[7]] || "") : "https://wa.me/" + Nukhba.CONFIG.whatsapp, 302); }
       if (path.startsWith("/t/")) {
         const [pid, qty, name, phone, city, address, more, kit, from] = dec(path.slice(3)) || [], ix = await load();
         const r = Nukhba.order(ix.products, { product_id: pid, qty, name, phone, city, address, more, kit, source: SOURCE[from] || SOURCE.tiktok });

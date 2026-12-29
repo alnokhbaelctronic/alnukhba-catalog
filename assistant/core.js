@@ -286,7 +286,7 @@ const Nukhba = (() => {
     const more = (Array.isArray(o.more) ? o.more : []).map(([id, q]) => { const x = products.find((y) => String(y.id) === String(id)); return x && x.price > CONFIG.hideAtOrBelow && x.price <= CONFIG.hideAbove ? { v: view(x), q: Math.min(99, Math.max(1, parseInt(q, 10) || 1)) } : null; }).filter(Boolean).slice(0, 14);
     if (more.length) { // عدة منتجات في طلب واحد
       const L = [{ v, q: qty }, ...more], total = L.reduce((a, x) => a + x.v.price * x.q, 0);
-      const message = [`طلب جديد من ${CONFIG.store}${o.kit ? " (تجميعة كمبيوتر)" : ""}`, "", ...L.flatMap((x, i) => [`${i + 1}. ${x.v.name.slice(0, 70)}${x.q > 1 ? ` × ${x.q}` : ""}: ${money(x.v.price * x.q)}`, x.v.url]), "", `المجموع: ${money(total)}`, "",
+      const message = [`طلب جديد من ${CONFIG.store}${o.kit ? " (تجميعة كمبيوتر)" : ""}`, "", ...L.flatMap((x, i) => (o.kit ? [`${i + 1}. ${x.v.name.slice(0, 70)}${x.q > 1 ? ` × ${x.q}` : ""} (رقم ${x.v.id})`] : [`${i + 1}. ${x.v.name.slice(0, 70)}${x.q > 1 ? ` × ${x.q}` : ""}: ${money(x.v.price * x.q)}`, x.v.url])), "", o.kit ? "أريد سعر التجميعة." : `المجموع: ${money(total)}`, "",
         `الاسم: ${name}`, `الهاتف: ${ph}`, `المدينة: ${sh.city}`, `العنوان: ${address}`, sh.from ? `التوصيل التقديري: من ${sh.from} إلى ${sh.to} دينار حسب مكتب الشحن` : "التوصيل: يؤكده الموظف", o.kit ? "يرجى مراجعة توافق القطع قبل التجهيز." : null, `المصدر: ${clean(o.source, 30) || "غير محدد"}`].filter((x) => x !== null).join("\n");
       return { ok: true, message, wa_link: `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(message)}`, product: v, list: L, total };
     }

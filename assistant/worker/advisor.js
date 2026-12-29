@@ -113,7 +113,7 @@ const Advisor = (() => {
     if (!o.budget) return { ask: true, min, max };
     const fit = L.filter((x) => x.total <= o.budget); if (!fit.length) return { short: min.total - o.budget, min };
     let k = best(fit);
-    if (k.total >= 11000 && k.list.ssd?.[0].gb < 960) k = fit.find((x) => x.cpu === k.cpu && x.gpu === k.gpu && x.gb === k.gb && x.list.mobo?.[0] === k.list.mobo?.[0] && x.list.ssd[0].gb >= 960) || k; // جهاز قوي يستحق تخزيناً أكبر إن سمحت الميزانية
+    if (k.list.ssd?.[0].gb < 960) k = fit.find((x) => x.cpu === k.cpu && x.gpu === k.gpu && x.gb === k.gb && x.list.mobo?.[0] === k.list.mobo?.[0] && x.list.ssd[0].gb >= 960) || k; // جهاز قوي يستحق تخزيناً أكبر إن سمحت الميزانية
     // خطوة أعلى تستحق: أداء أعلى بوضوح مقابل زيادة معقولة. وخطوة أقل: توفير واضح
     const up = L.filter((x) => x.total > o.budget && x.total <= Math.max(o.budget * 1.35, o.budget + 1500) && x.perf >= k.perf * 1.08).sort((a, b) => b.perf / b.total - a.perf / a.total)[0] || null;
     const down = best(L.filter((x) => x.total <= k.total * 0.9)) || null;
@@ -121,7 +121,7 @@ const Advisor = (() => {
   }
   const items = (k) => SHOW.filter((t) => k.list[t]).map((t) => ({ t, label: LABEL[t], p: k.list[t][0].p, q: k.list[t][1], title: titleOf(t, k.list[t][0], k.list[t][1]) }));
   const titleOf = (t, x, q) => x.title || (t === "ram" ? `${x.gb * q} جيجا DDR${x.ddr}${q * x.sticks > 1 ? ` (${q * x.sticks}×${(x.gb * q) / (q * x.sticks)})` : ""}` : t === "ssd" ? `${x.gb >= 1000 ? x.gb / 1000 + " تيرا" : x.gb + " جيجا"} SSD${x.nvme ? " NVMe" : ""}` : t === "psu" ? `${x.watt} واط` : t === "cool" ? (x.rad ? `مائي ${x.rad} مم` : "هوائي") : short(x.p));
-  const short = (p) => p.name.replace(/^(معالج|لوحة أم|مذربورد|كرت شاشة|بطاقة رسومات|VGA|مزود طاقة|كيسة? كمبيوتر|هيكل كمبيوتر|مبرد معالج|مبرد|قرص تخزين|قرص SSD من|ذاكرة|رام|RAM)\s+/i, "").split(/ - |،|\(|  /)[0].trim().slice(0, 52);
+  const short = (p) => p.name.replace(/^(معالج|لوحة أم|مذربورد|كرت شاشة|بطاقة رسومات|VGA|مزود طاقة|كيسة? كمبيوتر|هيكل كمبيوتر|مبرد معالج|مبرد|قرص تخزين|قرص SSD من|ذاكرة|رام|RAM)\s+/i, "").split(/ - |،|\(|  /)[0].trim().replace(/^(.{40,52})(?= ).*$/, "$1").replace(/( (و|من|مع|في|بـ|ب|إلى|بباب|يفتح|جانبي\S*|بواجهة|بقياس|سعة|مايكرو|و?\d))+$/, "");
 
   // «عندي كرت» و«بدون كيسة» و«بكرت 4060» و«مونتاج»
   const PW = [["gpu", /كرت|كارت|gpu|vga/], ["case", /كيس|صندوق|هيكل/], ["ram", /رام|ram/], ["ssd", /هارد|ssd|تخزين|قرص/], ["psu", /باور|مزود|psu/], ["cpu", /معالج|بروسيسور|cpu/], ["mobo", /لوحه ام|مذر|بورده/], ["cool", /مبرد|كولر/]];
@@ -221,7 +221,8 @@ const Advisor = (() => {
     return [["شاشة", screen], ["لوحة مفاتيح", pick(/لوحه مفاتيح|keyboard/, /ماوس|فاره|طقم|ايباد|كفر|غطاء/, 80, 600)], ["ماوس", pick(/ماوس|فاره|gaming mouse/, /باد|سجاده|لوحه|طقم|pad/, 40, 350)], ["سماعة ألعاب", pick(/سماع.*العاب|gaming headset/, /حامل/, 70, 500)]].filter((x) => x[1]);
   }
 
+  const nameOf = (p) => { const x = part({ p }), n = short(p); return `${x && LABEL[x.t] ? LABEL[x.t] + ": " : ""}${n}${x?.t === "ssd" ? `، ${x.gb >= 1000 ? x.gb / 1000 + " تيرا" : x.gb + " جيجا"}` : ""}`; };
   const labelOf = (p) => { const x = part({ p }); return x && LABEL[x.t] ? `${LABEL[x.t]}: ${x.title || short(p)}` : short(p); };
 
-  return { type, TYPE, resIn, modelName, labelOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
+  return { type, TYPE, resIn, modelName, labelOf, nameOf, budgetIn, build, items, short, wishes, fit, desk, models, kindOf, part, parts, all, GPU, LABEL };
 })();
