@@ -211,6 +211,7 @@ const Advisor = (() => {
     printer: (n, p) => /^(طابعه|printer|.*laserjet|.*smart tank)/.test(n) && !/باركود|barcode|حراري|ايصال|xprinter|اكسبرنتر|حبر ل|خرطوشه/.test(n) && p.price >= 400, router: (n) => /راوتر|router|mifi/.test(n) && !/حامل/.test(n), camera: (n) => /^كاميرا|camera/.test(n) && !/حامل|حقيبه|عدسه|حمايه|واقي|protect/.test(n), bag: (n) => /^(حقيبه|شنطه|حقيبه ظهر)|backpack/.test(n) && !/سياره|بلايستيشن|playstation|ps5|مستحضرات/.test(n),
   };
   for (const t of ["gpu", "cpu", "ram", "ssd"]) TYPE[t] = (n, p) => part({ p })?.t === t;
+  TYPE.sport = (n, p) => TYPE.headphone(n, p) && /earbud|buds|true wireless|half-in-ear|لاسلكيه تماما|(anc|enc).*لاسلكي/.test(n) && !/hyperx|gaming|العاب|over-ear|تنظيف|(^| )wired|(^| )سلكيه/.test(n) && p.price >= 90; // للجري والنادي
   const type = (ix, k) => { const c = ix.types || (ix.types = {}); return c[k] || (c[k] = type0(ix, k)); };
   const type0 = (ix, k) => (TYPE[k] ? avail(ix).filter((i) => TYPE[k](nm(i.p), i.p)).map((i) => i.p).sort((a, b) => a.price - b.price) : []);
   // شاشة وكيبورد وماوس مع التجميعة

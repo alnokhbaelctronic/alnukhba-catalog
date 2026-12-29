@@ -162,6 +162,7 @@ const Brain = (() => {
   function showHits(st, hits, lead, miss = "", up = null) { // miss: ما طلبه الزبون ولم نجده بالضبط، up: خيار أعلى بقليل من الميزانية
     delete st.miss; delete st.b; delete st.add; delete st.q; delete st.ask; const labels = hits.tier && hits.length === 3 ? { labels: ["1. اقتصادي", "2. متوسط", "3. أعلى"] } : {};
     st.hits = hits.map((h) => h.id); st.step = "";
+    const old = hits.map((h, i) => (/مستعمل|used/.test(F(h.name)) ? i + 1 : 0)).filter(Boolean); if (old.length && !/مستعمل/.test(lead)) lead += `\nللعلم: ${hits.length > 1 ? `رقم ${old.join(" و")}` : "هذا"} جهاز مستعمل.`;
     const ok = hits.some((h) => h.available);
     const tail = hits.length > 1 ? "اكتب رقم المنتج الذي يعجبك لأجهّز طلبك." : ok ? "هل أجهّز لك الطلب؟" : "";
     if (up?.price && !hits.some((h) => h.id === up.id) && hits.length < 4) { hits = [...hits, up]; st.hits = hits.map((h) => h.id); return [txt(lead), { t: "cards", hits }, txt(`رقم ${hits.length} أعلى من ميزانيتك بـ ${N.money(up.price - up.over)}، وضعته للمقارنة إن أردت رفعها.\nاكتب رقم المنتج الذي يعجبك لأجهّز طلبك.`)]; }
@@ -172,6 +173,8 @@ const Brain = (() => {
   }
   function find(ix, q, max) { // المتوفر أولاً، ولا نترك الزبون أمام منتج نفد فقط
     let r = srch(ix, max && !/\d{2,}\s*$/.test(q) ? `${q} تحت ${max}` : q, 3);
+    const use = r.terms.filter((t) => !/^(تصميم|مونتاج|دراسه|برمجه|عمل|شغل|مكتب|مكتبي|قرايه|قراءه|تصوير|سفر|بيت|منزل|هديه|اطفال|ولدي|لولدي|بنتي|لبنتي|زوجتي|لزوجتي|امي|لامي|خوي|لخوي)$/.test(t)); // وصف الاستعمال لا يمنع عرض النوع نفسه
+    if (use.length < r.terms.length && use.length === 1 && Advisor.TYPE[use[0]]) r = { ...r, terms: use, exact: true, off: false };
     const main = r.terms.length < 4 && !r.terms.some((t) => /\d/.test(t)) && r.terms.find((t) => Advisor.TYPE[t]);
     let T = main ? Advisor.type(ix, main) : []; if (main === "laptop" && r.terms.length === 2 && r.terms.some((t) => /^(gaming|game|العاب|لعب)$/.test(t))) T = T.filter((p) => /rtx|gtx|gaming|العاب|nitro|نيترو|victus|فيكتوس|loq|legion|tuf|rog|omen|predator|بريديتور/.test(F(p.name))); // لابتوب الألعاب يُعرف من سلسلته وكرته
     else if (T.length && r.terms.length > 1) { const all = r.exact && !r.off ? new Set(srch(ix, r.terms.join(" "), 80).hits.map((h) => h.id)) : new Set(); T = r.max ? T.filter((p) => all.has(p.id)) : []; } // طلب عام: خيارات من النوع نفسه بمستويات أسعار مختلفة
@@ -316,6 +319,11 @@ const Brain = (() => {
     out.splice(2, 0, txt(`قبل الشراء تأكد أن مزود الطاقة ${top.psu} واط على الأقل وأن الكيس يتسع للكرت، واذكر للموظف نوع معالجك.`)); return out;
   }
 
+  function sport(ix, st, max, text) {
+    const L = Advisor.type(ix, "sport"), A = max ? L.filter((p) => p.price <= max) : L; if (!L.length) return null;
+    const out = showHits(st, (A.length ? spread(A, 3, !!max).reverse() : L.slice(0, 2)).map(N.view), A.length || !max ? "للرياضة أنصحك بسماعات أذن لاسلكية صغيرة: خفيفة وبلا سلك. هذه من عندنا:" : `لا يوجد عندنا سماعات أذن لاسلكية ضمن ${M(max)}. هذا أوفرها:`); st.q = "sport"; if (max) st.m = max; return out;
+  }
+
   // ---------------- مقارنة بين منتجين سمّاهما الزبون ----------------
   const VS = /(الفرق|فرق|مقارنه|قارن|احسن|افضل|انسب)|(^| )(ولا|والا|ام)( |$)/;
   function pair(ix, text) {
@@ -412,6 +420,8 @@ const Brain = (() => {
     }
     if (/^(كفر|واقي)$/.test(st.q || "") && !ordering && Advisor.models(text).size && words <= 7) { const r = find(ix, `${st.q} ${text}`); if (r.hits.length) return shown1(st, r, text); } // أجاب عن «لأي جهاز؟»
     const cover = !ordering && words <= 4 && !Advisor.models(text).size && N.parse(text); if (cover && cover.terms.length && cover.terms.every((t, i) => (i ? t === "monitor" : ["case", "protector"].includes(t)))) { st.q = cover.terms[0] === "case" ? "كفر" : "واقي"; st.hits = []; return [txt(`لأي جهاز؟ اكتب الموديل، مثل: آيفون 17 برو ماكس، وأعرض عليك ${st.q === "كفر" ? "الكفرات" : "الواقيات"} المتوفرة له.`)]; }
+    if (!ordering && /سماع|ايربودز/.test(f) && /(ال|لل|ل)?جيم( |$)|رياض|جري|نجري|النادي|تطيح/.test(f) && !/العاب|قيمنق/.test(f)) { const s = sport(ix, st, N.parse(text).max, text); if (s) return s; }
+    if (st.q === "sport" && !ordering) { const m = N.parse(text).max || +(/^\D{0,14}(\d{2,5})\D{0,12}$/.exec(f) || [])[1]; if (m >= 30) { const s = sport(ix, st, m, text); if (s) return s; } }
     const only = (st.q || st.hits?.length) && !ordering && !st.b && /^(?:(?:في|حدود|بحدود|في حدود|ميزانيتي|تقريبا|حوالي|تحت|اقل من|الي|ب|عندي|معاي|نبي) ?)*(\d{2,5})(?: ?(?:دينار|د ل|جنيه|دل))?(?: تقريبا| بس)?$/.exec(f); // أجاب عن سؤال الميزانية
     if (only && +only[1] >= 30) {
       const h = st.hits?.length && byId(ix, st.hits[0]), t = h && Object.keys(Advisor.TYPE).find((k) => Advisor.TYPE[k](F(h.name), h)); let r = st.q ? find(ix, `${st.q} تحت ${only[1]}`) : null;
@@ -611,6 +621,7 @@ action واحدة من:
         case "warranty": return [txt(shown.length === 1 ? `${shown[0].name}: منتج أصلي ورسمي. مدة ضمانه يؤكدها لك الموظف.` : SAY.warranty, talk(st.src, shown.length === 1 ? shown[0] : null)), ...resume(st)];
         case "staff": if (st.miss && !RX.angry.test(F(text))) return missing(st, "سعرها", now); return [txt((say || (RX.angry.test(F(text)) ? "نعتذر منك على ما حصل." : "تفضل.")) + "\nاضغط الزر ليفتح واتساب المحل، ويكمل معك الموظف." + late(now), talk(st.src))];
         case "missing": { // قبل أن نقول «ليس عندنا» نبحث بأنفسنا
+          if (f0?.wide && !a.kind?.match(/pay|service/)) return shown1(st, f0, text); // النوع نفسه عندنا
           if (two.length) return showHits(st, two, say || "هذان هما، وتفاصيل كل واحد في صفحته على موقعنا:");
           if (searched?.acc && !searched.weak) return found(searched); // شاحن أو كابل من ماركة أخرى أفضل من «لا يوجد»
           if (["pay", "service", "other"].includes(a.kind) || searched) return missing(st, text, now, a);
@@ -622,6 +633,7 @@ action واحدة من:
           searched = { hits: more.slice(0, 3), terms: [], exact: false, weak: a }; cand = more.slice(0, 8); continue;
         }
         case "chat":
+          if (two.length && say) return showHits(st, two, say); // المقارنة تأتي معها صور المنتجين وأسعارهما
           if (RX.deal.test(F(text))) return [txt(SAY.deal + late(now), talk(st.src)), ...resume(st)];
           // لا ينفي المساعد خدمة أو منتجاً من عنده: القرار للموظف
           if (say && DENY.test(F(say)) && (SERVICE.test(F(text)) || !shown.length)) return missing(st, text, now, a);
