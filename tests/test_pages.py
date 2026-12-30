@@ -69,3 +69,11 @@ def test_real_pages_exist_and_have_what_google_play_asks_for():
     # every link on both pages is relative or https
     for href in re.findall(r'href="([^"]+)"', privacy + delete):
         assert href.startswith(("../", "https://")), href
+
+
+def test_the_shared_cart_page_only_reads():
+    page = _read("o", "index.html")
+    assert '<html lang="ar" dir="rtl">' in page and 'content="noindex"' in page
+    assert "../v1/products/" in page
+    for word in ("innerHTML", "document.write", "eval(", "localStorage", "cookie", "POST", "<script src"):
+        assert word not in page, word
