@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>سلة الطلب - النخبة للإلكترونات</title>
-<meta property="og:title" content="سلة الطلب - النخبة للإلكترونات">
-<meta property="og:description" content="اضغط لعرض منتجات الطلب وكمياتها وأسعارها.">
+<title>طلب من التطبيق - النخبة للإلكترونات</title>
+<meta property="og:title" content="طلب من التطبيق - النخبة للإلكترونات">
+<meta property="og:description" content="اضغط لفتح الطلب في التطبيق.">
 <style>
 :root{--ink:#0D0D0D;--grey:#5b5b60;--bg:#F4F4F6;--card:#fff;--line:#e4e4e8;--green:#BDE361}
 @media (prefers-color-scheme:dark){:root{--ink:#f2f2f2;--grey:#a8a8ad;--bg:#141414;--card:#1c1c1c;--line:#2c2c2c}}
@@ -16,98 +16,27 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans A
 main{max-width:640px;margin:0 auto;padding:20px 14px 40px}
 .brand{display:inline-block;border-bottom:3px solid var(--green);padding-bottom:4px;font-weight:700}
 h1{font-size:1.35rem;margin:12px 0}
-ul{list-style:none;margin:0;padding:0}
-li{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:10px}
-li img,li .ph{width:68px;height:68px;border-radius:10px;background:#fff;object-fit:contain;flex:none}
-li div{min-width:0;flex:1}
-li a,li b{color:inherit;font-weight:600;font-size:.95rem;text-decoration:none;overflow-wrap:anywhere}
-li a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
-small{display:block;color:var(--grey);font-size:.84rem}
-.q{flex:none;min-width:44px;text-align:center;background:var(--green);color:#0D0D0D;border-radius:10px;padding:6px 8px;font-weight:700}
-.total{display:flex;justify-content:space-between;gap:12px;background:#0D0D0D;color:#fff;border-radius:16px;padding:14px 16px;font-weight:700}
-.total span:last-child{color:var(--green)}
-#note{color:var(--grey);font-size:.85rem;margin-top:12px}
+.t{color:var(--grey)}
+.open{display:block;text-align:center;background:var(--green);color:#0D0D0D;border-radius:16px;padding:16px;font-weight:700;text-decoration:none;margin:18px 0}
+[hidden]{display:none}
 </style>
 </head>
 <body>
 <main>
 <div class="brand">النخبة للإلكترونات</div>
-<h1>سلة الطلب</h1>
-<ul id="list"></ul>
-<div class="total" id="total" hidden><span id="count"></span><span id="sum"></span></div>
-<p id="note" role="status">جارٍ تحميل المنتجات…</p>
-<noscript><p>فعّل JavaScript في المتصفح لعرض السلة.</p></noscript>
+<h1>طلب من التطبيق</h1>
+<p class="t">يفتح هذا الطلب داخل تطبيق النخبة، ولفريق المتجر فقط.</p>
+<a class="open" id="open" hidden>فتح الطلب في التطبيق</a>
+<p class="t" id="bad" hidden>هذا الرابط غير مكتمل. افتحه من رسالة واتساب مباشرة.</p>
+<noscript><p class="t">فعّل JavaScript في المتصفح لفتح الطلب.</p></noscript>
 </main>
 <script>
-// The cart is in the address after "#": 2901x2-2570x1 (product number x quantity).
-// It is only read here, in the visitor's browser: nothing is sent or stored anywhere.
+// Only hands the order number after "#" to the app. The page reads, sends and stores nothing.
 (function () {
-  var SITE = 'https://www.alnukhbastore.com';
-  var $ = function (id) { return document.getElementById(id); };
-  var money = function (n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' د.ل'; };
-  function el(tag, text, cls) {
-    var e = document.createElement(tag);
-    if (text) e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-  }
-  function parse(hash) {
-    var out = [], seen = {};
-    hash.replace(/^#/, '').split('-').forEach(function (part) {
-      var m = /^(\d{1,9})x(\d{1,4})$/.exec(part);
-      if (!m || seen[m[1]] || +m[2] < 1 || out.length >= 100) return;
-      seen[m[1]] = true;
-      out.push({ id: m[1], qty: +m[2] });
-    });
-    return out;
-  }
-  function row(line) {
-    var p = line.p, li = el('li'), box = el('div');
-    if (p && /^https:\/\//.test(p.image_url || '')) {
-      var img = el('img'); img.src = p.image_url; img.alt = ''; li.appendChild(img);
-    } else li.appendChild(el('span', '', 'ph'));
-    if (!p) {
-      box.appendChild(el('b', 'المنتج رقم ' + line.id));
-      box.appendChild(el('small', line.failed ? 'تعذر تحميله، أعد فتح الصفحة.' : 'لم يعد معروضاً في التطبيق.'));
-    } else {
-      var name = el('b', p.name);
-      if (typeof p.url === 'string' && p.url.charAt(0) === '/' && p.url.charAt(1) !== '/') {
-        name = el('a', p.name); name.href = SITE + p.url; name.rel = 'noopener';
-      }
-      box.appendChild(name);
-      box.appendChild(el('small', p.price > 1 ? money(p.price) + (line.qty > 1 ? ' × ' + line.qty + ' = ' + money(p.price * line.qty) : '') : 'السعر عند الطلب'));
-      if (p.sku) box.appendChild(el('small', 'الرمز: ' + p.sku));
-      if (p.stock === 'out') box.appendChild(el('small', 'نفدت الكمية حالياً'));
-    }
-    li.appendChild(box);
-    li.appendChild(el('span', '×' + line.qty, 'q'));
-    return li;
-  }
-  function show() {
-    var lines = parse(location.hash), list = $('list');
-    list.textContent = ''; $('total').hidden = true;
-    if (!lines.length) { $('note').textContent = 'هذا الرابط لا يحتوي على منتجات.'; return; }
-    $('note').textContent = 'جارٍ تحميل المنتجات…';
-    Promise.all(lines.map(function (line) {
-      return fetch('../v1/products/' + line.id + '.json')
-        .then(function (r) { if (r.ok) return r.json(); if (r.status !== 404) line.failed = true; return null; })
-        .then(function (p) { line.p = p; }, function () { line.failed = true; });
-    })).then(function () {
-      var sum = 0, pieces = 0, partial = false;
-      lines.forEach(function (line) {
-        list.appendChild(row(line));
-        pieces += line.qty;
-        if (line.p && line.p.price > 1) sum += line.p.price * line.qty; else partial = true;
-      });
-      $('count').textContent = 'المجموع (' + pieces + ' قطعة)';
-      $('sum').textContent = money(sum);
-      $('total').hidden = false;
-      $('note').textContent = (partial ? 'المجموع لا يشمل المنتجات التي بلا سعر. ' : '') +
-        'الأسعار والتوفر كما هي الآن في المتجر، وقد تختلف عن وقت الطلب.';
-    });
-  }
-  window.addEventListener('hashchange', show);
-  show();
+  var id = location.hash.slice(1), a = document.getElementById('open');
+  if (!/^NK-[0-9A-Z]{5}-[a-z2-9]{10}$/.test(id)) { document.getElementById('bad').hidden = false; return; }
+  a.href = 'intent://order/' + id + '#Intent;scheme=nestore;package=com.alnukhba.alnukhba_electronics;end';
+  a.hidden = false;
 })();
 </script>
 </body>
