@@ -1,0 +1,11 @@
+# Nothing secret here. The Firebase key is the encrypted secret FIREBASE_KEY, added in Cloudflare by the owner.
+name = "nukhba-orders"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
