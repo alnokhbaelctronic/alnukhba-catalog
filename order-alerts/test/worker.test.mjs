@@ -34,7 +34,7 @@ test('admin and sales phones get the order; a removed employee does not', async 
   assert.deepEqual(await announceNewOrders(env, f), { orders: 1, sent: 2 });
   assert.deepEqual(f.log.sent.map((m) => m.token), ['t1', 't2']);
   assert.equal(f.log.sent[0].data.order, ID);
-  assert.equal(f.log.sent[0].android.notification.channel_id, 'store_orders');
+  assert.equal(f.log.sent[0].android.notification.channel_id, 'store_orders_v2');
   assert.equal(f.log.marked.length, 1);
 });
 

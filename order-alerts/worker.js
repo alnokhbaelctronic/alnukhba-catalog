@@ -95,7 +95,7 @@ export async function announceNewOrders(env, { fetcher = fetch, now = Date.now()
             token: phone.token,
             notification: { title: 'طلب جديد', body: `${order.fields.reference?.stringValue ?? id} - اضغط لفتح الطلب` },
             data: { order: id },
-            android: { priority: 'HIGH', notification: { channel_id: 'store_orders', sound: 'default' } },
+            android: { priority: 'HIGH', notification: { channel_id: 'store_orders_v2', sound: 'nukhba_order' } },
           },
         }),
       });
