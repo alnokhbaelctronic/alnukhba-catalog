@@ -1,0 +1,86 @@
+{
+ "slides": [
+  {
+   "id": "phones",
+   "title": "الهواتف والتابلت",
+   "subtitle": "أحدث الهواتف من سامسونج وآبل وهونر",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/phones.webp?v=c84f38fa",
+   "action": {
+    "type": "filter",
+    "category": 267,
+    "brands": [
+     "Apple",
+     "Samsung",
+     "Honor",
+     "Redmi",
+     "Xiaomi"
+    ]
+   }
+  },
+  {
+   "id": "accessories",
+   "title": "الإكسسوارات",
+   "subtitle": "شواحن وباور بانك وملحقات بأشهر الماركات",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/accessories.webp?v=d2c27473",
+   "action": {
+    "type": "category",
+    "category": 138
+   }
+  },
+  {
+   "id": "gaming",
+   "title": "إكسسوارات الجيمنج",
+   "subtitle": "يدّات تحكم وسماعات وملحقات للاعبين",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/gaming.webp?v=818b289a",
+   "action": {
+    "type": "filter",
+    "brands": [
+     "PlayStation",
+     "Fantech",
+     "HyperX",
+     "Cougar"
+    ]
+   }
+  },
+  {
+   "id": "pc",
+   "title": "الكمبيوتر واللابتوب",
+   "subtitle": "لابتوبات وشاشات وقطع PC من أقوى الماركات",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/pc.webp?v=0319bb54",
+   "action": {
+    "type": "filter",
+    "category": 268,
+    "brands": [
+     "HP",
+     "Lenovo",
+     "ASUS",
+     "MSI",
+     "Intel",
+     "Logitech",
+     "Darkflash",
+     "SAMA"
+    ]
+   }
+  },
+  {
+   "id": "audio",
+   "title": "أجهزة الصوت",
+   "subtitle": "سماعات ومكبرات صوت بجودة تسمعها",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/audio.webp?v=afef69a3",
+   "action": {
+    "type": "category",
+    "category": 125
+   }
+  },
+  {
+   "id": "smart",
+   "title": "الأجهزة الذكية",
+   "subtitle": "ساعات ذكية من آبل وسامسونج وهواوي",
+   "image": "https://alnokhbaelctronic.github.io/alnukhba-catalog/v1/banners/smart.webp?v=645cc84c",
+   "action": {
+    "type": "category",
+    "category": 269
+   }
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>طلب من التطبيق - النخبة للإلكترونات</title>
+<meta property="og:title" content="طلب من التطبيق - النخبة للإلكترونات">
+<meta property="og:description" content="اضغط لفتح الطلب في التطبيق.">
+<style>
+:root{--ink:#0D0D0D;--grey:#5b5b60;--bg:#F4F4F6;--card:#fff;--line:#e4e4e8;--green:#BDE361}
+@media (prefers-color-scheme:dark){:root{--ink:#f2f2f2;--grey:#a8a8ad;--bg:#141414;--card:#1c1c1c;--line:#2c2c2c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.6}
+main{max-width:640px;margin:0 auto;padding:20px 14px 40px}
+.brand{display:inline-block;border-bottom:3px solid var(--green);padding-bottom:4px;font-weight:700}
+h1{font-size:1.35rem;margin:12px 0}
+.t{color:var(--grey)}
+.open{display:block;text-align:center;background:var(--green);color:#0D0D0D;border-radius:16px;padding:16px;font-weight:700;text-decoration:none;margin:18px 0}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="brand">النخبة للإلكترونات</div>
+<h1>طلب من التطبيق</h1>
+<p class="t">يفتح هذا الطلب داخل تطبيق النخبة، ولفريق المتجر فقط.</p>
+<a class="open" id="open" hidden>فتح الطلب في التطبيق</a>
+<p class="t" id="bad" hidden>هذا الرابط غير مكتمل. افتحه من رسالة واتساب مباشرة.</p>
+<noscript><p class="t">فعّل JavaScript في المتصفح لفتح الطلب.</p></noscript>
+</main>
+<script>
+// Only hands the order number after "#" to the app. The page reads, sends and stores nothing.
+(function () {
+  var id = location.hash.slice(1), a = document.getElementById('open');
+  if (!/^NK-[0-9A-Z]{5}-[a-z2-9]{10}$/.test(id)) { document.getElementById('bad').hidden = false; return; }
+  a.href = 'intent://order/' + id + '#Intent;scheme=nestore;package=com.alnukhba.alnukhba_electronics;end';
+  a.hidden = false;
+})();
+</script>
+</body>
+</html>
